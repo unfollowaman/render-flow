@@ -172,4 +172,19 @@ describe('DocsApp', () => {
     fireEvent.change(select, { target: { value: '#how-it-works' } });
     expect(window.location.hash).toBe('#how-it-works');
   });
+
+  it('renders tailored SVG icons with aria-hidden in all sidebar table of contents links', () => {
+    const { container } = render(<DocsApp />);
+    const sidebar = container.querySelector('aside[aria-label="Table of contents"]');
+    expect(sidebar).toBeTruthy();
+
+    const tocLinks = sidebar.querySelectorAll('a');
+    expect(tocLinks.length).toBe(6);
+
+    tocLinks.forEach((link) => {
+      const svg = link.querySelector('svg');
+      expect(svg).toBeTruthy();
+      expect(svg.getAttribute('aria-hidden')).toBe('true');
+    });
+  });
 });

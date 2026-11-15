@@ -51,7 +51,7 @@
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .tocLink {
@@ -60,11 +60,37 @@
   font-weight: 600;
   color: #5a6a64;
   text-decoration: none;
-  transition: color 0.15s;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: color 0.15s ease;
 }
 
 .tocLink:hover {
   color: #ffa100;
+}
+
+.tocLink:focus-visible {
+  outline: 2px solid #ffa100;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.tocIcon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: block;
+  transition: stroke 0.15s ease;
+}
+
+.tocLink:hover .tocIcon {
+  stroke: #ffa100;
 }
 
 /* Mobile TOC */

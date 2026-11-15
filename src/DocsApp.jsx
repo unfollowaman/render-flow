@@ -54,10 +54,26 @@ export default function DocsApp() {
               <div className={styles.tocLabel}>GETTING STARTED</div>
               <ul className={styles.tocList}>
                 <li>
-                  <a href="#overview" className={styles.tocLink}>Overview</a>
+                  <a href="#overview" className={styles.tocLink}>
+                    <svg className={styles.tocIcon} viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
+                      <path d="M8 7h8" />
+                      <path d="M8 11h8" />
+                      <path d="M8 15h5" />
+                    </svg>
+                    Overview
+                  </a>
                 </li>
                 <li>
-                  <a href="#using-each-mode" className={styles.tocLink}>Using each mode</a>
+                  <a href="#using-each-mode" className={styles.tocLink}>
+                    <svg className={styles.tocIcon} viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                    </svg>
+                    Using each mode
+                  </a>
                 </li>
               </ul>
             </div>
@@ -66,13 +82,33 @@ export default function DocsApp() {
               <div className={styles.tocLabel}>ARCHITECTURE</div>
               <ul className={styles.tocList}>
                 <li>
-                  <a href="#how-it-works" className={styles.tocLink}>How it works</a>
+                  <a href="#how-it-works" className={styles.tocLink}>
+                    <svg className={styles.tocIcon} viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="3" />
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                    </svg>
+                    How it works
+                  </a>
                 </li>
                 <li>
-                  <a href="#render-pipelines" className={styles.tocLink}>Render pipelines</a>
+                  <a href="#render-pipelines" className={styles.tocLink}>
+                    <svg className={styles.tocIcon} viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M6 3v12" />
+                      <circle cx="18" cy="6" r="3" />
+                      <circle cx="6" cy="18" r="3" />
+                      <path d="M18 9a9 9 0 0 1-9 9" />
+                    </svg>
+                    Render pipelines
+                  </a>
                 </li>
                 <li>
-                  <a href="#privacy-security" className={styles.tocLink}>Privacy & security</a>
+                  <a href="#privacy-security" className={styles.tocLink}>
+                    <svg className={styles.tocIcon} viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                      <path d="M9 12l2 2 4-4" />
+                    </svg>
+                    Privacy & security
+                  </a>
                 </li>
               </ul>
             </div>
@@ -81,7 +117,14 @@ export default function DocsApp() {
               <div className={styles.tocLabel}>ABOUT</div>
               <ul className={styles.tocList}>
                 <li>
-                  <a href="#credits-stack" className={styles.tocLink}>Credits & stack</a>
+                  <a href="#credits-stack" className={styles.tocLink}>
+                    <svg className={styles.tocIcon} viewBox="0 0 24 24" aria-hidden="true">
+                      <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                      <polyline points="2 17 12 22 22 17" />
+                      <polyline points="2 12 12 17 22 12" />
+                    </svg>
+                    Credits & stack
+                  </a>
                 </li>
               </ul>
             </div>
