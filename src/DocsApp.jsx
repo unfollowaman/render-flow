@@ -217,9 +217,9 @@ export default function DocsApp() {
               <p className={styles.paragraph}>
                 An iframe provides structural isolation without needing a server-side sandbox: any malicious or broken code executed during rendering can only affect your own browser tab, never a remote server, because no server exists. Every conversion is completely stateless, with no background caching layer or persistent storage between runs.
               </p>
-              <div className={styles.callout}>
+              <aside className={styles.callout}>
                 Nothing is uploaded, cached, or stored. Refresh the tab and it's gone — every conversion starts clean.
-              </div>
+              </aside>
             </section>
 
             {/* Render pipelines Section */}
