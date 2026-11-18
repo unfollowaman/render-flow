@@ -15,19 +15,19 @@ describe("FeatureCards", () => {
     expect(screen.getByRole("heading", { name: "Mermaid to Image", level: 3 })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Notes Mode", level: 3 })).toBeTruthy();
 
-    expect(screen.getByText("Render your HTML code into a high-quality image.")).toBeTruthy();
-    expect(screen.getByText("Convert LaTeX equations into crisp images.")).toBeTruthy();
-    expect(screen.getByText("Turn Mermaid code into clear, professional diagrams.")).toBeTruthy();
-    expect(screen.getByText("Convert JSON into beautiful, styled notes.")).toBeTruthy();
+    expect(screen.getByText("Export custom markup and stylesheets with isolated rendering and adjustable DPI.")).toBeTruthy();
+    expect(screen.getByText("Typeset formulas, matrices, and notation with isolated KaTeX rendering.")).toBeTruthy();
+    expect(screen.getByText("Generate flowcharts, sequence maps, and architecture diagrams with embedded typography.")).toBeTruthy();
+    expect(screen.getByText("Format structured chapter JSON into paginated, two-column A4 study sheets with equations.")).toBeTruthy();
   });
 
   it("renders all four CTA buttons with correct text and accessible labels", () => {
     render(<FeatureCards onSelectMode={vi.fn()} />);
 
-    expect(screen.getByRole("button", { name: "Try HTML Renderer for HTML to Image" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Try LaTeX Renderer for LaTeX to Image" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Try Mermaid Renderer for Mermaid to Image" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Try Notes Mode for Notes Mode" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Render HTML for HTML to Image" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Typeset LaTeX for LaTeX to Image" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Draw Diagram for Mermaid to Image" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Compose Notes for Notes Mode" })).toBeTruthy();
   });
 
   it("renders SVG illustrations for each mode referencing card-svgs", () => {
@@ -45,16 +45,16 @@ describe("FeatureCards", () => {
     const onSelectMode = vi.fn();
     render(<FeatureCards onSelectMode={onSelectMode} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Try HTML Renderer for HTML to Image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Render HTML for HTML to Image" }));
     expect(onSelectMode).toHaveBeenCalledWith("html");
 
-    fireEvent.click(screen.getByRole("button", { name: "Try LaTeX Renderer for LaTeX to Image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Typeset LaTeX for LaTeX to Image" }));
     expect(onSelectMode).toHaveBeenCalledWith("latex");
 
-    fireEvent.click(screen.getByRole("button", { name: "Try Mermaid Renderer for Mermaid to Image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Draw Diagram for Mermaid to Image" }));
     expect(onSelectMode).toHaveBeenCalledWith("mermaid");
 
-    fireEvent.click(screen.getByRole("button", { name: "Try Notes Mode for Notes Mode" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compose Notes for Notes Mode" }));
     expect(onSelectMode).toHaveBeenCalledWith("notes");
   });
 
