@@ -83,7 +83,7 @@ export function A4Page({ data }) {
       <div
         style={{
           flex: 1,
-          overflowY: 'auto',
+          overflow: 'hidden',
           display: 'grid',
           gridTemplateColumns: 'repeat(2, 1fr)',
           gap: '14px',

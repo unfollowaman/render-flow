@@ -360,4 +360,48 @@ describe('waitForFontsAndImages performance & functionality', () => {
     expect(countDirect).toBe(2000)
     expect(countArrayFrom).toBe(2000)
   }, 20000)
+
+  it('passes iframe documentElement to toPng to preserve root and html styles', async () => {
+    const { toPng } = await import('html-to-image')
+    const outputRef = { current: { scrollIntoView: vi.fn() } }
+    const { result } = renderHook(() => useHtmlToPngConversion({ outputRef }))
+
+    const fakeDoc = {
+      open: vi.fn(),
+      close: vi.fn(),
+      write: vi.fn(),
+      readyState: 'complete',
+      body: document.createElement('body'),
+      documentElement: document.createElement('html'),
+      images: [],
+      fonts: { ready: Promise.resolve() }
+    }
+
+    const origCreateElement = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation((tagName, options) => {
+      const el = origCreateElement(tagName, options)
+      if (tagName.toLowerCase() === 'iframe') {
+        Object.defineProperty(el, 'contentDocument', {
+          get: () => fakeDoc,
+          configurable: true
+        })
+        Object.defineProperty(el, 'contentWindow', {
+          get: () => ({ document: fakeDoc }),
+          configurable: true
+        })
+      }
+      return el
+    })
+
+    await act(async () => {
+      await result.current.handleConvert('<html style="background: red"><body>Hi</body></html>')
+    })
+
+    expect(toPng).toHaveBeenCalledWith(
+      fakeDoc.documentElement,
+      expect.objectContaining({
+        backgroundColor: null
+      })
+    )
+  })
 })

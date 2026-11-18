@@ -194,7 +194,8 @@ export function useHtmlToPngConversion({ outputRef }) {
 
       // Capture with html-to-image (lazy loaded)
       const { toPng } = await import('html-to-image')
-      const dataUrl = await toPng(iframe.contentDocument.body, {
+      const targetElement = iframe.contentDocument.documentElement || iframe.contentDocument.body
+      const dataUrl = await toPng(targetElement, {
         width: finalWidth,
         height: finalHeight,
         style: {

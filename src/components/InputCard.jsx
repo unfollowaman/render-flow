@@ -298,7 +298,8 @@ const Workspace = forwardRef(function Workspace({
   htmlWarning,
   setHtmlWarning,
   handleConvert,
-  setError
+  setError,
+  setParseError
 }, ref) {
   const [value, setValue] = useState("");
   const [dragOver, setDragOver] = useState(false);
@@ -313,11 +314,13 @@ const Workspace = forwardRef(function Workspace({
       setValue("");
       editorRef.current?.setValue("");
       setUploadStatus("");
+      setParseError?.(null);
     },
     loadSample: () => {
       setValue(modeConfig.sampleText);
       editorRef.current?.setValue(modeConfig.sampleText);
       setError(null);
+      setParseError?.(null);
       setUploadStatus(`Sample ${modeConfig.label} code loaded successfully.`);
     }
   }));
@@ -351,6 +354,7 @@ const Workspace = forwardRef(function Workspace({
   const handleClear = () => {
     setValue("");
     setError(null);
+    if (setParseError) setParseError(null);
     setUploadStatus("Input text cleared.");
     if (setHtmlWarning) setHtmlWarning(null);
   };
@@ -396,6 +400,7 @@ const Workspace = forwardRef(function Workspace({
             onChange={(newVal) => {
               setValue(newVal);
               setError(null);
+              if (setParseError) setParseError(null);
               if (setHtmlWarning) setHtmlWarning(null);
             }}
             onSubmit={(codeVal) => {
@@ -830,6 +835,7 @@ export const InputCard = forwardRef(function InputCard({
   handleMermaidConvert,
   latexLoading,
   latexParseError,
+  setLatexParseError,
   setLatexError,
   handleLatexConvert,
   notesLoading,
@@ -1003,6 +1009,7 @@ export const InputCard = forwardRef(function InputCard({
         parseError={latexParseError}
         handleConvert={handleLatexConvert}
         setError={setLatexError}
+        setParseError={setLatexParseError}
       />
       <NotesWorkspace
         ref={notesRef}

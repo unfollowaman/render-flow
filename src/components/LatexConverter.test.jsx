@@ -163,4 +163,67 @@ describe('LatexConverter', () => {
 
     expect(screen.getByText('Parse error in LaTeX formula at line 1')).toBeTruthy();
   });
+
+  it('clears latexParseError when editing the input text or clicking clear', () => {
+    const mockSetParseError = vi.fn();
+
+    vi.spyOn(hooks, 'useLatexToPngConversion').mockReturnValue({
+      loading: false,
+      result: null,
+      error: null,
+      parseError: 'Parse error in LaTeX formula at line 1',
+      setParseError: mockSetParseError,
+      setError: mockSetError,
+      handleConvert: mockHandleConvert,
+      handleReset: mockHandleReset,
+    });
+
+    render(
+      <LatexConverter
+        mode="latex"
+        setMode={vi.fn()}
+        onReset={vi.fn()}
+      />
+    );
+
+    const textarea = screen.getByLabelText('Input LaTeX');
+    fireEvent.change(textarea, { target: { value: 'x^2' } });
+    expect(mockSetParseError).toHaveBeenCalledWith(null);
+
+    mockSetParseError.mockClear();
+    const clearBtn = screen.getByRole('button', { name: /Clear input text/i });
+    fireEvent.click(clearBtn);
+    expect(mockSetParseError).toHaveBeenCalledWith(null);
+  });
+
+  it('passes mode prop to OutputCard so rendered image alt text correctly identifies LaTeX equation', () => {
+    const mockResult = {
+      image: 'data:image/png;base64,fakeimage',
+      width: 500,
+      height: 300,
+    };
+
+    vi.spyOn(hooks, 'useLatexToPngConversion').mockReturnValue({
+      loading: false,
+      result: mockResult,
+      error: null,
+      parseError: null,
+      setParseError: vi.fn(),
+      setError: mockSetError,
+      handleConvert: mockHandleConvert,
+      handleReset: mockHandleReset,
+    });
+
+    render(
+      <LatexConverter
+        mode="latex"
+        setMode={vi.fn()}
+        onReset={vi.fn()}
+      />
+    );
+
+    const previewImg = screen.getByRole('button', { name: /Rendered LaTeX equation/i });
+    expect(previewImg).toBeTruthy();
+    expect(previewImg.getAttribute('alt')).toBe('Rendered LaTeX equation');
+  });
 });

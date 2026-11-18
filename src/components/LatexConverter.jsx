@@ -11,6 +11,7 @@ const LatexConverter = forwardRef(function LatexConverter(
     result: latexResult,
     error: latexError,
     parseError: latexParseError,
+    setParseError: setLatexParseError,
     setError: setLatexError,
     handleConvert: handleLatexConvert,
     handleReset: handleLatexReset,
@@ -30,12 +31,13 @@ const LatexConverter = forwardRef(function LatexConverter(
         setMode={setMode}
         latexLoading={latexLoading}
         latexParseError={latexParseError}
+        setLatexParseError={setLatexParseError}
         setLatexError={setLatexError}
         handleLatexConvert={handleLatexConvert}
       />
       {latexError && <ErrorCard error={latexError} />}
       {latexResult && (
-        <OutputCard result={latexResult} ref={outputRef} onReset={onReset} />
+        <OutputCard result={latexResult} ref={outputRef} onReset={onReset} mode={mode} />
       )}
     </>
   );

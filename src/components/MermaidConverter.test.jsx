@@ -138,4 +138,33 @@ describe('MermaidConverter', () => {
 
     expect(mockHandleConvert).toHaveBeenCalledWith('graph TD; A-->B;');
   });
+
+  it('passes mode prop to OutputCard so rendered image alt text correctly identifies Mermaid diagram', () => {
+    const mockResult = {
+      image: 'data:image/png;base64,fakeimage',
+      width: 500,
+      height: 300,
+    };
+
+    vi.spyOn(hooks, 'useMermaidToPngConversion').mockReturnValue({
+      loading: false,
+      result: mockResult,
+      error: null,
+      setError: mockSetError,
+      handleConvert: mockHandleConvert,
+      handleReset: mockHandleReset,
+    });
+
+    render(
+      <MermaidConverter
+        mode="mermaid"
+        setMode={vi.fn()}
+        onReset={vi.fn()}
+      />
+    );
+
+    const previewImg = screen.getByRole('button', { name: /Rendered Mermaid diagram/i });
+    expect(previewImg).toBeTruthy();
+    expect(previewImg.getAttribute('alt')).toBe('Rendered Mermaid diagram');
+  });
 });

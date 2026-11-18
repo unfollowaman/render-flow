@@ -131,4 +131,12 @@ describe('A4Page Component', () => {
     const { container } = render(<DefaultA4Page data={{}} />);
     expect(container.firstChild).not.toBeNull();
   });
+
+  it('enforces overflow hidden on content region to prevent scrollbars in print and PNG exports', () => {
+    const { container } = render(<A4Page data={{ items: [] }} />);
+    const contentRegion = container.querySelector('div[style*="grid-template-columns"]');
+    expect(contentRegion).toBeTruthy();
+    expect(contentRegion.style.overflow).toBe('hidden');
+    expect(contentRegion.style.overflowY).not.toBe('auto');
+  });
 });

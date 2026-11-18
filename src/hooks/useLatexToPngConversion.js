@@ -178,5 +178,5 @@ export function useLatexToPngConversion({ outputRef }) {
     }
   }, [outputRef]);
 
-  return { loading, result, error, parseError, setError, handleConvert, handleReset };
+  return { loading, result, error, parseError, setParseError, setError, handleConvert, handleReset };
 }
