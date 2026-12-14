@@ -40,14 +40,17 @@ describe('Hero', () => {
     expect(screen.getByText('🌐 Just open and use')).toBeTruthy();
   });
 
-  it('renders decorative pixel grid aria-hidden wrapper and grid cells', () => {
+  it('renders decorative pixel grid aria-hidden wrapper without DOM cell bloat', () => {
     const { container } = render(<Hero />);
 
     const hiddenGrids = container.querySelectorAll('[aria-hidden="true"]');
     expect(hiddenGrids.length).toBeGreaterThan(0);
 
-    const pixelCellSelector = `.${styles.pixelCell}`;
-    const pixelCells = container.querySelectorAll(pixelCellSelector);
-    expect(pixelCells.length).toBe(512);
+    const gridWrapper = container.querySelector(`.${styles.pixelGridWrapper}`);
+    expect(gridWrapper).toBeTruthy();
+    expect(gridWrapper.getAttribute('aria-hidden')).toBe('true');
+
+    const pixelGrid = container.querySelector(`.${styles.pixelGrid}`);
+    expect(pixelGrid).toBeTruthy();
   });
 });

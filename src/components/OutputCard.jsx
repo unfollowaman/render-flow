@@ -202,7 +202,7 @@ export const OutputCard = forwardRef(({ result, onReset, mode }, ref) => {
           title="Download rendered PNG"
         >
           <div className={styles.downloadBtnLeft}>
-            <img src={downloadIcon} alt="" aria-hidden="true" className={styles.downloadIcon} />
+            <img src={downloadIcon} alt="" aria-hidden="true" width="24" height="24" decoding="async" className={styles.downloadIcon} />
             <span>{isDownloaded ? "✓ Downloaded!" : "Download PNG"}</span>
           </div>
           <span className={styles.convertBtnArrowBadge} aria-hidden="true">➔</span>
