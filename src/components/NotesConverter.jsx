@@ -1,5 +1,6 @@
 import { forwardRef, useImperativeHandle, useState, useEffect, useRef } from "react";
-import { InputCard, ErrorCard } from "./";
+import { InputCard } from "./InputCard";
+import { ErrorCard } from "./ErrorCard";
 import { A4Page } from "./A4Page";
 import { useNotesToPngConversion } from "../hooks/useNotesToPngConversion";
 import styles from "../styles/Home.module.css";
@@ -217,7 +218,7 @@ const NotesConverter = forwardRef(function NotesConverter(
               title="Download PNG"
             >
               <div className={styles.downloadBtnLeft}>
-                <img src={downloadIcon} alt="" aria-hidden="true" className={styles.downloadIcon} />
+                <img src={downloadIcon} alt="" aria-hidden="true" width="24" height="24" decoding="async" className={styles.downloadIcon} />
                 <span>
                   {isExportingPng
                     ? "Exporting PNG..."

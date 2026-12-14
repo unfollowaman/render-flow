@@ -404,6 +404,10 @@
       padding-top: 2px;
     }
 
+    html.is-paused .typing-cursor {
+      animation-play-state: paused;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .typing-cursor {
         animation: none;
@@ -766,10 +770,17 @@
         [1.48, 1.74]
       ];
 
-      let startTime = performance.now();
+      let rafId = null;
+      let accumulatedMs = 0;
+      let lastOrigin = performance.now();
+      let inView = true;
 
       function renderFrame(now) {
-        const elapsed = (now - startTime) % CYCLE_DURATION;
+        if (!inView || document.hidden) {
+          rafId = null;
+          return;
+        }
+        const elapsed = (accumulatedMs + (now - lastOrigin)) % CYCLE_DURATION;
         const t = elapsed / 1000; // Time in seconds: 0.000 -> 9.000
 
         // Smooth cycle wrap transition during the final 0.18s (8.82s -> 9.0s)
@@ -789,13 +800,17 @@
           codeWindow.style.opacity = winOpacity.toFixed(3);
           codeWindow.style.transform = `translate(-50%, calc(-50% + ${winLift.toFixed(1)}px)) scale(${winScale.toFixed(3)})`;
 
-          // Progressive line reveal & active cursor placement
+          // Progressive line reveal & active cursor placement (avoid redundant layout writes)
           let activeLineIdx = -1;
           for (let i = 0; i < codeLines.length; i++) {
             const [lStart, lEnd] = lineTimings[i];
             const lp = easeOutCubic(progress(t, lStart, lEnd));
-            codeLines[i].style.opacity = lp > 0 ? '1' : '0';
-            codeLines[i].style.maxWidth = `${(lp * 270).toFixed(1)}px`;
+            const maxW = Math.round(lp * 270);
+            if (codeLines[i]._lastMaxW !== maxW) {
+              codeLines[i]._lastMaxW = maxW;
+              codeLines[i].style.opacity = maxW > 0 ? '1' : '0';
+              codeLines[i].style.maxWidth = `${maxW}px`;
+            }
             if (t >= lStart && t <= lEnd + 0.05) {
               activeLineIdx = i;
             }
@@ -820,22 +835,25 @@
           const s = 0.96 + 0.04 * resetBlend;
           codeWindow.style.transform = `translate(-50%, -50%) scale(${s.toFixed(3)})`;
           for (let i = 0; i < codeLines.length; i++) {
-            codeLines[i].style.opacity = i === 0 ? '1' : '0';
-            codeLines[i].style.maxWidth = i === 0 ? '20px' : '0px';
+            const maxW = i === 0 ? 20 : 0;
+            if (codeLines[i]._lastMaxW !== maxW) {
+              codeLines[i]._lastMaxW = maxW;
+              codeLines[i].style.opacity = i === 0 ? '1' : '0';
+              codeLines[i].style.maxWidth = `${maxW}px`;
+            }
           }
         } else {
           codeWindow.style.opacity = '0';
         }
 
-        // Transformation morph ring linking code window (304x196) to math canvas (444x292)
+        // Transformation morph ring using compositor-only transform scale instead of width/height layout writes
         if (t >= 1.82 && t <= 2.65) {
           const mp = easeInOutCubic(progress(t, 1.82, 2.6));
           const mOpacity = Math.sin(mp * Math.PI) * 0.85;
-          const mW = 304 + (444 - 304) * mp;
-          const mH = 196 + (292 - 196) * mp;
+          const mScaleX = (304 + (444 - 304) * mp) / 304;
+          const mScaleY = (196 + (292 - 196) * mp) / 196;
           morphFrame.style.opacity = mOpacity.toFixed(3);
-          morphFrame.style.width = `${mW.toFixed(1)}px`;
-          morphFrame.style.height = `${mH.toFixed(1)}px`;
+          morphFrame.style.transform = `translate(-50%, -50%) scale(${mScaleX.toFixed(4)}, ${mScaleY.toFixed(4)})`;
         } else {
           morphFrame.style.opacity = '0';
         }
@@ -930,10 +948,30 @@
         equationPanel.style.opacity = (eqP * (1 - resetBlend)).toFixed(3);
         equationPanel.style.transform = `translateY(${((1 - eqP) * 6).toFixed(2)}px)`;
 
-        requestAnimationFrame(renderFrame);
+        rafId = requestAnimationFrame(renderFrame);
       }
 
-      requestAnimationFrame(renderFrame);
+      function syncLoop() {
+        const shouldRun = inView && !document.hidden;
+        document.documentElement.classList.toggle('is-paused', !shouldRun);
+        if (shouldRun && rafId === null) {
+          lastOrigin = performance.now();
+          rafId = requestAnimationFrame(renderFrame);
+        } else if (!shouldRun && rafId !== null) {
+          accumulatedMs = (accumulatedMs + (performance.now() - lastOrigin)) % CYCLE_DURATION;
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      document.addEventListener('visibilitychange', syncLoop);
+      window.addEventListener('message', (event) => {
+        if (event.source === window.parent && event.data && event.data.type === 'render-flow:visibility') {
+          inView = Boolean(event.data.visible);
+          syncLoop();
+        }
+      });
+      syncLoop();
     })();
   </script>
 </body>

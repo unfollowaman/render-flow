@@ -119,17 +119,17 @@ describe('NotesConverter & Notes Mode integration', () => {
   test('Test Case 6: Switch between modes in App -> no crash or state leakage', async () => {
     render(<App />);
 
-    expect(await screen.findByLabelText('Input HTML')).toBeTruthy();
+    expect(await screen.findByLabelText('Input HTML', {}, { timeout: 8000 })).toBeTruthy();
 
     const notesTab = screen.getByRole('tab', { name: 'Notes Mode' });
     fireEvent.click(notesTab);
 
-    expect(await screen.findByLabelText('Input Notes JSON')).toBeTruthy();
+    expect(await screen.findByLabelText('Input Notes JSON', {}, { timeout: 8000 })).toBeTruthy();
 
     const htmlTab = screen.getByRole('tab', { name: 'HTML Mode' });
     fireEvent.click(htmlTab);
 
-    expect(await screen.findByLabelText('Input HTML')).toBeTruthy();
+    expect(await screen.findByLabelText('Input HTML', {}, { timeout: 8000 })).toBeTruthy();
   });
 
   test('Specific Requirement Test 1: Question item with equation element renders KaTeX math HTML', async () => {

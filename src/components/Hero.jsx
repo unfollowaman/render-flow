@@ -1,21 +1,52 @@
+import { useEffect, useRef, useState } from "react";
 import styles from "../styles/Home.module.css";
 
-// Pre-computed array for the decorative pixel grid to prevent allocations on every render
-const PIXEL_GRID_CELLS = Array.from({ length: 256 });
-
 export function Hero() {
+  const sectionRef = useRef(null);
+  const [isPaused, setIsPaused] = useState(false);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    let inView = true;
+
+    const syncPaused = () => {
+      setIsPaused(!inView || document.hidden);
+    };
+
+    let io = null;
+    if (el && typeof window.IntersectionObserver === "function") {
+      io = new IntersectionObserver(
+        ([entry]) => {
+          inView = entry.isIntersecting;
+          syncPaused();
+        },
+        { threshold: 0 }
+      );
+      io.observe(el);
+    }
+
+    document.addEventListener("visibilitychange", syncPaused);
+    return () => {
+      io?.disconnect();
+      document.removeEventListener("visibilitychange", syncPaused);
+    };
+  }, []);
+
   return (
-    <section className={styles.hero}>
+    <section
+      ref={sectionRef}
+      className={`${styles.hero}${isPaused ? ` ${styles.animationsPaused}` : ""}`}
+    >
       <div className={styles.heroContent}>
         <h1 className={styles.heroTitle}>
           Render Flow
           <br />
           <span className={styles.heroConverterLine}>
-            <span className={styles.heroWordRoller} aria-label="HTML Mermaid LaTeX JSON">
-              <span>HTML</span>
-              <span>Mermaid</span>
-              <span>LaTeX</span>
-              <span>JSON</span>
+            <span className={styles.heroWordRoller} role="img" aria-label="HTML Mermaid LaTeX JSON">
+              <span aria-hidden="true">HTML</span>
+              <span aria-hidden="true">Mermaid</span>
+              <span aria-hidden="true">LaTeX</span>
+              <span aria-hidden="true">JSON</span>
             </span>
             <span className={styles.heroStaticText}>
               <span>Code to Image</span>
@@ -34,18 +65,9 @@ export function Hero() {
         </div>
       </div>
 
-      {/* Decorative pixel grid */}
+      {/* Decorative CSS pixel grid (replaces 512 DOM nodes with CSS gradient pattern) */}
       <div className={styles.pixelGridWrapper} aria-hidden="true">
-        <div className={styles.pixelGrid}>
-          {PIXEL_GRID_CELLS.map((_, i) => (
-            <div key={`grid1-${i}`} className={styles.pixelCell} />
-          ))}
-        </div>
-        <div className={styles.pixelGrid}>
-          {PIXEL_GRID_CELLS.map((_, i) => (
-            <div key={`grid2-${i}`} className={styles.pixelCell} />
-          ))}
-        </div>
+        <div className={styles.pixelGrid} />
       </div>
     </section>
   );

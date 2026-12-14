@@ -1,6 +1,7 @@
 import React from "react";
 import styles from "./styles/Docs.module.css";
-import { Header, Footer } from "./components";
+import { Header } from "./components/Header";
+import { Footer } from "./components/Footer";
 
 function FlowDiagram({ steps, caption }) {
   return (

@@ -1079,33 +1079,57 @@
         posterPolishRing.style.opacity = polishOp.toFixed(3);
       }
 
-      // Respect prefers-reduced-motion by displaying the completed static composition
+      // Respect prefers-reduced-motion and pause cleanly when offscreen or tab is hidden
       const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
       let animationFrameId = null;
+      let accumulatedMs = 0;
       let startTime = performance.now();
+      let inView = true;
 
       function tick(now) {
         if (reducedMotionQuery.matches) {
           renderFrame(8.25); // Resting completed composition
+          animationFrameId = null;
           return;
         }
-        const elapsedMs = (now - startTime) % CYCLE_MS;
+        if (!inView || document.hidden) {
+          animationFrameId = null;
+          return;
+        }
+        const elapsedMs = (accumulatedMs + (now - startTime)) % CYCLE_MS;
         renderFrame(elapsedMs / 1000);
         animationFrameId = requestAnimationFrame(tick);
       }
 
-      function startLoop() {
-        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      function syncLoop() {
         if (reducedMotionQuery.matches) {
+          if (animationFrameId) {
+            cancelAnimationFrame(animationFrameId);
+            animationFrameId = null;
+          }
           renderFrame(8.25);
-        } else {
+          return;
+        }
+        const shouldRun = inView && !document.hidden;
+        if (shouldRun && animationFrameId === null) {
           startTime = performance.now();
           animationFrameId = requestAnimationFrame(tick);
+        } else if (!shouldRun && animationFrameId !== null) {
+          accumulatedMs = (accumulatedMs + (performance.now() - startTime)) % CYCLE_MS;
+          cancelAnimationFrame(animationFrameId);
+          animationFrameId = null;
         }
       }
 
-      reducedMotionQuery.addEventListener('change', startLoop);
-      startLoop();
+      reducedMotionQuery.addEventListener('change', syncLoop);
+      document.addEventListener('visibilitychange', syncLoop);
+      window.addEventListener('message', (event) => {
+        if (event.source === window.parent && event.data && event.data.type === 'render-flow:visibility') {
+          inView = Boolean(event.data.visible);
+          syncLoop();
+        }
+      });
+      syncLoop();
     })();
   </script>
 </body>

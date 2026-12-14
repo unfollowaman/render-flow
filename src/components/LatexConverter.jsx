@@ -1,5 +1,7 @@
 import { forwardRef, useImperativeHandle } from "react";
-import { InputCard, ErrorCard, OutputCard } from "./";
+import { InputCard } from "./InputCard";
+import { ErrorCard } from "./ErrorCard";
+import { OutputCard } from "./OutputCard";
 import { useLatexToPngConversion } from "../hooks/useLatexToPngConversion";
 
 const LatexConverter = forwardRef(function LatexConverter(
