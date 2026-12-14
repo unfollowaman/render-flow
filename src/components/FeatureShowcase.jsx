@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useEffect, useRef, useState, useCallback } from "react";
 import styles from "../styles/FeatureShowcase.module.css";
 import useReveal from "../hooks/useReveal";
 
@@ -69,7 +69,56 @@ const basePath = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
 
 function ShowcaseRow({ feature }) {
   const [rowRef, isVisible] = useReveal({ threshold: 0.12 });
+  const previewRef = useRef(null);
+  const iframeRef = useRef(null);
+  const inViewportRef = useRef(typeof window.IntersectionObserver !== "function");
+  const [shouldLoad, setShouldLoad] = useState(
+    () => typeof window.IntersectionObserver !== "function"
+  );
   const isPreviewLeft = feature.previewPosition === "left";
+
+  const postVisibility = useCallback((visible) => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    const active = Boolean(visible) && !document.hidden;
+    win.postMessage({ type: "render-flow:visibility", visible: active }, "*");
+  }, []);
+
+  useEffect(() => {
+    const target = previewRef.current;
+    if (!target || typeof window.IntersectionObserver !== "function") return;
+
+    const loadObserver = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShouldLoad(true);
+          loadObserver.disconnect();
+        }
+      },
+      { rootMargin: "250px 0px", threshold: 0 }
+    );
+    loadObserver.observe(target);
+
+    const visibilityObserver = new IntersectionObserver(
+      ([entry]) => {
+        inViewportRef.current = entry.isIntersecting;
+        postVisibility(entry.isIntersecting);
+      },
+      { rootMargin: "50px 0px", threshold: 0.01 }
+    );
+    visibilityObserver.observe(target);
+
+    const handleVisibilityChange = () => {
+      postVisibility(inViewportRef.current);
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      loadObserver.disconnect();
+      visibilityObserver.disconnect();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [postVisibility]);
 
   return (
     <article
@@ -93,16 +142,18 @@ function ShowcaseRow({ feature }) {
         </ul>
       </div>
 
-      <div className={`${styles.previewCol} reveal-item`} style={{ "--reveal-i": 1 }}>
+      <div ref={previewRef} className={`${styles.previewCol} reveal-item`} style={{ "--reveal-i": 1 }}>
         <div className={styles.previewSurface}>
           <iframe
-            src={`${basePath}/highlights/${feature.file}`}
+            ref={iframeRef}
+            src={shouldLoad ? `${basePath}/highlights/${feature.file}` : undefined}
             title={`${feature.title} animated preview`}
             className={styles.previewIframe}
             loading="lazy"
             scrolling="no"
             sandbox="allow-scripts"
             tabIndex={-1}
+            onLoad={() => postVisibility(inViewportRef.current)}
           />
         </div>
       </div>
