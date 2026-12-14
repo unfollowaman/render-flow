@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JSON to Image — Layered Graphic Composition</title>
+  <style>
+    :root {
+      --white: #FFFFFF;
+      --warm-white: #F8F8F6;
+      --light-grey: #E8E8E5;
+      --mid-grey: #A3A3A3;
+      --charcoal: #292929;
+      --black: #111111;
+      --yellow: #F5C542;
+      --yellow-edge: #D4A428;
+      --yellow-soft: rgba(245, 197, 66, 0.24);
+      --yellow-glow: rgba(245, 197, 66, 0.42);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", "Fira Code", "Menlo", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--white);
+      color: var(--black);
+      font-family: var(--font-sans);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Responsive 480x320 reference stage */
+    .viewport-wrapper {
+      width: 100%;
+      max-width: 480px;
+      aspect-ratio: 480 / 320;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--white);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .stage {
+      width: 480px;
+      height: 320px;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform-origin: center center;
+      transform: translate(-50%, -50%) scale(var(--stage-scale, 1));
+      perspective: 1100px;
+      perspective-origin: 50% 48%;
+      background: var(--white);
+      overflow: hidden;
+    }
+
+    /* Subtle ambient studio backdrop */
+    .ambient-field {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 50%, var(--warm-white) 0%, var(--white) 72%);
+      opacity: 0.75;
+      pointer-events: none;
+    }
+
+    /* 3D Scene Root */
+    .scene-3d {
+      position: absolute;
+      inset: 0;
+      transform-style: preserve-3d;
+      pointer-events: none;
+    }
+
+    /* SVG Connector & Datum Threads Overlay */
+    .projection-svg {
+      position: absolute;
+      inset: 0;
+      width: 480px;
+      height: 320px;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    /* ============================================================
+       STAGE 1: COMPACT FLOATING JSON EDITOR WINDOW
+       ============================================================ */
+    .json-window {
+      position: absolute;
+      width: 268px;
+      height: 238px;
+      left: 50%;
+      top: 50%;
+      margin-left: -134px;
+      margin-top: -119px;
+      background: var(--white);
+      border: 1px solid var(--light-grey);
+      border-radius: 9px;
+      box-shadow:
+        0 18px 38px rgba(17, 17, 17, 0.06),
+        0 4px 12px rgba(17, 17, 17, 0.04),
+        0 1px 2px rgba(17, 17, 17, 0.05);
+      transform-style: preserve-3d;
+      will-change: transform, opacity;
+      overflow: hidden;
+    }
+
+    .window-header {
+      height: 24px;
+      padding: 0 11px;
+      background: var(--warm-white);
+      border-bottom: 1px solid var(--light-grey);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .traffic-dot {
+      width: 7.5px;
+      height: 7.5px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .traffic-dot.close {
+      background: #D97772;
+      border: 0.5px solid rgba(17, 17, 17, 0.12);
+    }
+    .traffic-dot.min {
+      background: #E2B95B;
+      border: 0.5px solid rgba(17, 17, 17, 0.12);
+    }
+    .traffic-dot.max {
+      background: #78B584;
+      border: 0.5px solid rgba(17, 17, 17, 0.12);
+    }
+
+    .code-body {
+      padding: 8px 10px 8px 8px;
+      font-family: var(--font-mono);
+      font-size: 9.2px;
+      line-height: 14px;
+      color: var(--black);
+      position: relative;
+    }
+
+    .code-line {
+      display: flex;
+      align-items: center;
+      white-space: pre;
+      height: 14px;
+      border-radius: 3px;
+      padding: 0 4px;
+      position: relative;
+      will-change: opacity, transform, background-color;
+    }
+
+    .line-num {
+      width: 18px;
+      color: var(--mid-grey);
+      font-size: 8px;
+      text-align: right;
+      margin-right: 9px;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .line-content {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .tok-key {
+      color: var(--black);
+      font-weight: 600;
+    }
+    .tok-str {
+      color: var(--charcoal);
+    }
+    .tok-punc {
+      color: var(--mid-grey);
+    }
+
+    .tok-pill {
+      padding: 0 3px;
+      margin: 0 -1px;
+      border-radius: 2.5px;
+      transition: background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .tok-pill.active-yellow {
+      background-color: var(--yellow-soft);
+      box-shadow: inset 0 0 0 0.75px var(--yellow);
+      color: var(--black);
+    }
+
+    /* ============================================================
+       STAGE 2 & 3: PHYSICAL 3D DESIGN LAYERS
+       ============================================================ */
+    .design-layer {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform-style: preserve-3d;
+      will-change: transform, opacity;
+      pointer-events: none;
+    }
+
+    /* 1. NEUTRAL BACKGROUND LAYER (196 x 264) */
+    .layer-bg {
+      width: 196px;
+      height: 264px;
+      margin-left: -98px;
+      margin-top: -132px;
+    }
+
+    .layer-bg .card-shadow {
+      position: absolute;
+      inset: 0;
+      border-radius: 3px;
+      background: rgba(17, 17, 17, 0.08);
+      transform: translateZ(-6px);
+      filter: blur(12px);
+      will-change: transform, opacity;
+    }
+
+    .layer-bg .card-thickness {
+      position: absolute;
+      inset: 0;
+      background: var(--light-grey);
+      border: 1px solid #D5D5D0;
+      border-radius: 2px;
+      transform: translate3d(2.5px, 3px, -2px);
+    }
+
+    .layer-bg .card-surface {
+      position: absolute;
+      inset: 0;
+      background: var(--warm-white);
+      border: 1.25px solid var(--black);
+      border-radius: 2px;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.8);
+    }
+
+    .poster-inner-frame {
+      width: 100%;
+      height: 100%;
+      background: var(--white);
+      border: 1px solid var(--light-grey);
+      position: relative;
+    }
+
+    /* Fine architectural registration ticks on the poster sheet */
+    .reg-tick {
+      position: absolute;
+      width: 5px;
+      height: 5px;
+      border-color: var(--mid-grey);
+      border-style: solid;
+      border-width: 0;
+      opacity: 0.7;
+    }
+    .reg-tick.tl { top: 5px; left: 5px; border-top-width: 1px; border-left-width: 1px; }
+    .reg-tick.tr { top: 5px; right: 5px; border-top-width: 1px; border-right-width: 1px; }
+    .reg-tick.bl { bottom: 5px; left: 5px; border-bottom-width: 1px; border-left-width: 1px; }
+    .reg-tick.br { bottom: 5px; right: 5px; border-bottom-width: 1px; border-right-width: 1px; }
+
+    .poster-grid-lines {
+      position: absolute;
+      inset: 14px 12px;
+      border-top: 1px solid var(--light-grey);
+      border-bottom: 1px solid var(--light-grey);
+      pointer-events: none;
+    }
+    .poster-grid-lines::before {
+      content: "";
+      position: absolute;
+      top: 72px;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: var(--light-grey);
+    }
+    .poster-grid-lines::after {
+      content: "";
+      position: absolute;
+      top: 72px;
+      bottom: 0;
+      left: 58%;
+      width: 1px;
+      background: var(--light-grey);
+      opacity: 0.65;
+    }
+
+    /* 2. LARGE TYPOGRAPHY LAYER: "BEYOND" (164 x 44) */
+    .layer-heading {
+      width: 164px;
+      height: 44px;
+      margin-left: -82px;
+      margin-top: -22px;
+    }
+
+    .layer-heading .layer-contact-shadow {
+      position: absolute;
+      inset: 2px -1px -3px 2px;
+      background: rgba(17, 17, 17, 0.11);
+      filter: blur(5px);
+      border-radius: 2px;
+      transform: translateZ(-4px);
+    }
+
+    .layer-heading .layer-extrude {
+      position: absolute;
+      inset: 0;
+      background: var(--light-grey);
+      border: 1px solid var(--mid-grey);
+      border-radius: 2px;
+      transform: translate3d(2px, 2.5px, -1.5px);
+    }
+
+    .layer-heading .layer-face {
+      position: absolute;
+      inset: 0;
+      background: var(--white);
+      border: 1px solid var(--black);
+      border-left: 3.5px solid var(--black);
+      border-radius: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px 0 9px;
+    }
+
+    .heading-word {
+      font-family: var(--font-sans);
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.045em;
+      line-height: 1;
+      color: var(--black);
+    }
+
+    .heading-index-mark {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+    }
+    .heading-index-mark .dot-yellow {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--yellow);
+      border: 1px solid var(--black);
+    }
+    .heading-index-mark .bar-black {
+      width: 12px;
+      height: 1.5px;
+      background: var(--black);
+    }
+
+    /* 3. SUPPORTING TEXT LAYER: "Ideas take shape" (164 x 24) */
+    .layer-subtitle {
+      width: 164px;
+      height: 24px;
+      margin-left: -82px;
+      margin-top: -12px;
+    }
+
+    .layer-subtitle .layer-contact-shadow {
+      position: absolute;
+      inset: 2px 0 -2px 2px;
+      background: rgba(17, 17, 17, 0.09);
+      filter: blur(4px);
+      border-radius: 2px;
+      transform: translateZ(-3px);
+    }
+
+    .layer-subtitle .layer-extrude {
+      position: absolute;
+      inset: 0;
+      background: var(--light-grey);
+      border: 1px solid #CFCFCA;
+      border-radius: 2px;
+      transform: translate3d(1.5px, 2px, -1.5px);
+    }
+
+    .layer-subtitle .layer-face {
+      position: absolute;
+      inset: 0;
+      background: var(--warm-white);
+      border: 1px solid var(--charcoal);
+      border-radius: 2px;
+      display: flex;
+      align-items: center;
+      padding: 0 9px;
+      gap: 7px;
+    }
+
+    .subtitle-rule {
+      width: 14px;
+      height: 1.5px;
+      background: var(--black);
+      flex-shrink: 0;
+    }
+
+    .subtitle-text {
+      font-family: var(--font-sans);
+      font-size: 10.2px;
+      font-weight: 600;
+      letter-spacing: 0.015em;
+      color: var(--charcoal);
+      white-space: nowrap;
+    }
+
+    /* 4. BOLD GEOMETRIC RECTANGULAR SHAPE (104 x 122) */
+    .layer-rect {
+      width: 104px;
+      height: 122px;
+      margin-left: -52px;
+      margin-top: -61px;
+    }
+
+    .layer-rect .layer-contact-shadow {
+      position: absolute;
+      inset: 3px -2px -4px 3px;
+      background: rgba(17, 17, 17, 0.18);
+      filter: blur(6px);
+      border-radius: 2px;
+      transform: translateZ(-4px);
+    }
+
+    .layer-rect .layer-extrude {
+      position: absolute;
+      inset: 0;
+      background: var(--charcoal);
+      border: 1px solid var(--black);
+      border-radius: 2px;
+      transform: translate3d(2.5px, 3px, -2px);
+    }
+
+    .layer-rect .layer-face {
+      position: absolute;
+      inset: 0;
+      background: var(--black);
+      border: 1px solid var(--black);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .rect-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 5. CIRCULAR GEOMETRIC ELEMENT (88 x 88) */
+    .layer-circle {
+      width: 88px;
+      height: 88px;
+      margin-left: -44px;
+      margin-top: -44px;
+    }
+
+    .layer-circle .layer-contact-shadow {
+      position: absolute;
+      inset: 3px -2px -4px 3px;
+      background: rgba(17, 17, 17, 0.18);
+      filter: blur(6px);
+      border-radius: 50%;
+      transform: translateZ(-4px);
+    }
+
+    .layer-circle .layer-extrude {
+      position: absolute;
+      inset: 0;
+      background: var(--light-grey);
+      border: 1px solid var(--mid-grey);
+      border-radius: 50%;
+      transform: translate3d(2px, 2.5px, -1.5px);
+    }
+
+    .layer-circle .layer-face {
+      position: absolute;
+      inset: 0;
+      background: var(--white);
+      border: 1.75px solid var(--black);
+      border-radius: 50%;
+      overflow: hidden;
+    }
+
+    .circle-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 6. RESTRAINED YELLOW ACCENT SHAPE (60 x 38) */
+    .layer-accent {
+      width: 60px;
+      height: 38px;
+      margin-left: -30px;
+      margin-top: -19px;
+    }
+
+    .layer-accent .layer-contact-shadow {
+      position: absolute;
+      inset: 2px -2px -4px 3px;
+      background: rgba(17, 17, 17, 0.18);
+      filter: blur(5px);
+      border-radius: 2px;
+      transform: translateZ(-4px);
+    }
+
+    .layer-accent .layer-extrude {
+      position: absolute;
+      inset: 0;
+      background: var(--yellow-edge);
+      border: 1px solid var(--black);
+      border-radius: 2px;
+      transform: translate3d(2.5px, 2.5px, -2px);
+    }
+
+    .layer-accent .layer-face {
+      position: absolute;
+      inset: 0;
+      background: var(--yellow);
+      border: 1.5px solid var(--black);
+      border-radius: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 8px;
+    }
+
+    .accent-geometry {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Subtle completion polish border on assembled poster */
+    .poster-polish-ring {
+      position: absolute;
+      inset: -2px;
+      border: 1.5px solid var(--yellow);
+      border-radius: 3px;
+      opacity: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport-wrapper" id="viewportWrapper">
+    <div class="stage" id="stage">
+      <div class="ambient-field"></div>
+
+      <!-- Subtle SVG projection threads during Stage 2 emergence -->
+      <svg class="projection-svg" viewBox="0 0 480 320" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <g id="projectionGroup" opacity="0">
+          <!-- Architectural registration threads connecting floating layers to poster center -->
+          <path id="threadHeading" d="M240 134 L136 88" stroke="#E8E8E5" stroke-width="1" stroke-dasharray="2.5 2.5" />
+          <path id="threadSubtitle" d="M240 148 L346 102" stroke="#E8E8E5" stroke-width="1" stroke-dasharray="2.5 2.5" />
+          <path id="threadRect" d="M240 176 L130 206" stroke="#E8E8E5" stroke-width="1" stroke-dasharray="2.5 2.5" />
+          <path id="threadCircle" d="M240 186 L352 192" stroke="#E8E8E5" stroke-width="1" stroke-dasharray="2.5 2.5" />
+          <path id="threadAccent" d="M240 214 L246 244" stroke="#F5C542" stroke-width="1.2" stroke-dasharray="2.5 2.5" />
+          <circle id="nodeHeading" cx="136" cy="88" r="2.2" fill="#F5C542" stroke="#111111" stroke-width="0.8" />
+          <circle id="nodeSubtitle" cx="346" cy="102" r="2.2" fill="#FFFFFF" stroke="#111111" stroke-width="0.8" />
+          <circle id="nodeRect" cx="130" cy="206" r="2.2" fill="#111111" />
+          <circle id="nodeCircle" cx="352" cy="192" r="2.2" fill="#FFFFFF" stroke="#111111" stroke-width="0.8" />
+          <circle id="nodeAccent" cx="246" cy="244" r="2.5" fill="#F5C542" stroke="#111111" stroke-width="0.8" />
+        </g>
+      </svg>
+
+      <!-- 3D Spatial Environment -->
+      <div class="scene-3d" id="scene3d">
+
+        <!-- STAGE 1: COMPACT FLOATING JSON EDITOR -->
+        <div class="json-window" id="jsonWindow">
+          <div class="window-header">
+            <span class="traffic-dot close"></span>
+            <span class="traffic-dot min"></span>
+            <span class="traffic-dot max"></span>
+          </div>
+          <div class="code-body">
+            <div class="code-line" data-line="0">
+              <span class="line-num">01</span>
+              <span class="line-content"><span class="tok-punc">{</span></span>
+            </div>
+            <div class="code-line" data-line="1">
+              <span class="line-num">02</span>
+              <span class="line-content">  <span class="tok-key">"canvas"</span><span class="tok-punc">: {</span></span>
+            </div>
+            <div class="code-line" data-line="2">
+              <span class="line-num">03</span>
+              <span class="line-content">    <span class="tok-pill" id="hlCanvasBg"><span class="tok-key">"background"</span><span class="tok-punc">: </span><span class="tok-str">"white"</span></span><span class="tok-punc">,</span></span>
+            </div>
+            <div class="code-line" data-line="3">
+              <span class="line-num">04</span>
+              <span class="line-content">    <span class="tok-pill" id="hlCanvasLayout"><span class="tok-key">"layout"</span><span class="tok-punc">: </span><span class="tok-str">"editorial"</span></span></span>
+            </div>
+            <div class="code-line" data-line="4">
+              <span class="line-num">05</span>
+              <span class="line-content">  <span class="tok-punc">},</span></span>
+            </div>
+            <div class="code-line" data-line="5">
+              <span class="line-num">06</span>
+              <span class="line-content">  <span class="tok-pill" id="hlHeading"><span class="tok-key">"heading"</span><span class="tok-punc">: </span><span class="tok-str">"BEYOND"</span></span><span class="tok-punc">,</span></span>
+            </div>
+            <div class="code-line" data-line="6">
+              <span class="line-num">07</span>
+              <span class="line-content">  <span class="tok-pill" id="hlSubtitle"><span class="tok-key">"subtitle"</span><span class="tok-punc">: </span><span class="tok-str">"Ideas take shape"</span></span><span class="tok-punc">,</span></span>
+            </div>
+            <div class="code-line" data-line="7">
+              <span class="line-num">08</span>
+              <span class="line-content">  <span class="tok-key">"layers"</span><span class="tok-punc">: [</span></span>
+            </div>
+            <div class="code-line" data-line="8">
+              <span class="line-num">09</span>
+              <span class="line-content">    <span class="tok-pill" id="hlLayerTypo"><span class="tok-str">"typography"</span></span><span class="tok-punc">,</span></span>
+            </div>
+            <div class="code-line" data-line="9">
+              <span class="line-num">10</span>
+              <span class="line-content">    <span class="tok-pill" id="hlLayerGeo"><span class="tok-str">"geometry"</span></span><span class="tok-punc">,</span></span>
+            </div>
+            <div class="code-line" data-line="10">
+              <span class="line-num">11</span>
+              <span class="line-content">    <span class="tok-pill" id="hlLayerAcc"><span class="tok-str">"accent"</span></span></span>
+            </div>
+            <div class="code-line" data-line="11">
+              <span class="line-num">12</span>
+              <span class="line-content">  <span class="tok-punc">],</span></span>
+            </div>
+            <div class="code-line" data-line="12">
+              <span class="line-num">13</span>
+              <span class="line-content">  <span class="tok-pill" id="hlAccentYellow"><span class="tok-key">"accent"</span><span class="tok-punc">: </span><span class="tok-str">"yellow"</span></span></span>
+            </div>
+            <div class="code-line" data-line="13">
+              <span class="line-num">14</span>
+              <span class="line-content"><span class="tok-punc">}</span></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- LAYER 1: NEUTRAL BACKGROUND CANVAS LAYER -->
+        <div class="design-layer layer-bg" id="layerBg">
+          <div class="card-shadow" id="bgShadow"></div>
+          <div class="card-thickness"></div>
+          <div class="card-surface">
+            <div class="poster-inner-frame">
+              <span class="reg-tick tl"></span>
+              <span class="reg-tick tr"></span>
+              <span class="reg-tick bl"></span>
+              <span class="reg-tick br"></span>
+              <div class="poster-grid-lines"></div>
+            </div>
+            <div class="poster-polish-ring" id="posterPolishRing"></div>
+          </div>
+        </div>
+
+        <!-- LAYER 4: BOLD BLACK GEOMETRIC RECTANGULAR SHAPE -->
+        <div class="design-layer layer-rect" id="layerRect">
+          <div class="layer-contact-shadow"></div>
+          <div class="layer-extrude"></div>
+          <div class="layer-face">
+            <svg class="rect-svg" viewBox="0 0 104 122" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <!-- Subtle architectural Swiss grid inside the matte black monolith -->
+              <line x1="0" y1="38" x2="104" y2="38" stroke="#292929" stroke-width="1" />
+              <line x1="0" y1="84" x2="104" y2="84" stroke="#292929" stroke-width="1" />
+              <line x1="52" y1="0" x2="52" y2="122" stroke="#292929" stroke-width="1" />
+              <!-- Fine diagonal structural vector -->
+              <line x1="12" y1="110" x2="64" y2="58" stroke="#292929" stroke-width="1" />
+              <!-- Crisp white geometric corner datum -->
+              <rect x="12" y="12" width="14" height="2" fill="#FFFFFF" />
+              <rect x="12" y="12" width="2" height="14" fill="#FFFFFF" />
+              <!-- Micro structural bars at lower left -->
+              <line x1="12" y1="98" x2="36" y2="98" stroke="#F8F8F6" stroke-width="1.5" />
+              <line x1="12" y1="104" x2="24" y2="104" stroke="#A3A3A3" stroke-width="1" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- LAYER 5: CIRCULAR GEOMETRIC ELEMENT -->
+        <div class="design-layer layer-circle" id="layerCircle">
+          <div class="layer-contact-shadow"></div>
+          <div class="layer-extrude"></div>
+          <div class="layer-face">
+            <svg class="circle-svg" viewBox="0 0 88 88" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <!-- Half-moon warm white tonal field -->
+              <path d="M44 0 A44 44 0 0 1 44 88 Z" fill="#F8F8F6" />
+              <!-- Inner geometric concentric rings -->
+              <circle cx="44" cy="44" r="31" stroke="#E8E8E5" stroke-width="1" />
+              <circle cx="44" cy="44" r="20" stroke="#111111" stroke-width="1.25" />
+              <!-- Precision crosshairs -->
+              <line x1="8" y1="44" x2="80" y2="44" stroke="#111111" stroke-width="1" />
+              <line x1="44" y1="8" x2="44" y2="80" stroke="#111111" stroke-width="1" />
+              <!-- High-contrast black quarter-chord sector -->
+              <path d="M44 24 A20 20 0 0 1 64 44 L44 44 Z" fill="#111111" />
+              <!-- Center pivot point -->
+              <circle cx="44" cy="44" r="3.5" fill="#F5C542" stroke="#111111" stroke-width="1.2" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- LAYER 2: LARGE TYPOGRAPHY LAYER "BEYOND" -->
+        <div class="design-layer layer-heading" id="layerHeading">
+          <div class="layer-contact-shadow"></div>
+          <div class="layer-extrude"></div>
+          <div class="layer-face">
+            <span class="heading-word">BEYOND</span>
+            <div class="heading-index-mark">
+              <span class="dot-yellow"></span>
+              <span class="bar-black"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- LAYER 3: SUPPORTING TEXT LAYER "Ideas take shape" -->
+        <div class="design-layer layer-subtitle" id="layerSubtitle">
+          <div class="layer-contact-shadow"></div>
+          <div class="layer-extrude"></div>
+          <div class="layer-face">
+            <span class="subtitle-rule"></span>
+            <span class="subtitle-text">Ideas take shape</span>
+          </div>
+        </div>
+
+        <!-- LAYER 6: RESTRAINED YELLOW ACCENT SHAPE -->
+        <div class="design-layer layer-accent" id="layerAccent">
+          <div class="layer-contact-shadow"></div>
+          <div class="layer-extrude"></div>
+          <div class="layer-face">
+            <svg class="accent-geometry" viewBox="0 0 44 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <!-- Editorial geometric key-block graphic inside the yellow accent layer -->
+              <rect x="0.75" y="0.75" width="16.5" height="20.5" stroke="#111111" stroke-width="1.5" fill="#FFFFFF" />
+              <circle cx="9" cy="11" r="3.5" fill="#111111" />
+              <line x1="23" y1="6" x2="43" y2="6" stroke="#111111" stroke-width="2" />
+              <line x1="23" y1="11.5" x2="37" y2="11.5" stroke="#111111" stroke-width="1.5" />
+              <line x1="23" y1="16.5" x2="31" y2="16.5" stroke="#111111" stroke-width="1.5" />
+            </svg>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const CYCLE_MS = 9000; // Strict 9.000-second cycle
+
+      // Responsive scaling for 480x320 reference stage
+      const wrapper = document.getElementById('viewportWrapper');
+      const stage = document.getElementById('stage');
+      function updateScale() {
+        const rect = wrapper.getBoundingClientRect();
+        const scale = Math.min(rect.width / 480, rect.height / 320);
+        stage.style.setProperty('--stage-scale', scale.toFixed(4));
+      }
+      window.addEventListener('resize', updateScale);
+      updateScale();
+
+      // DOM Elements
+      const jsonWindow = document.getElementById('jsonWindow');
+      const codeLines = Array.from(document.querySelectorAll('.code-line'));
+
+      const hlCanvasBg = document.getElementById('hlCanvasBg');
+      const hlCanvasLayout = document.getElementById('hlCanvasLayout');
+      const hlHeading = document.getElementById('hlHeading');
+      const hlSubtitle = document.getElementById('hlSubtitle');
+      const hlLayerTypo = document.getElementById('hlLayerTypo');
+      const hlLayerGeo = document.getElementById('hlLayerGeo');
+      const hlLayerAcc = document.getElementById('hlLayerAcc');
+      const hlAccentYellow = document.getElementById('hlAccentYellow');
+
+      const projectionGroup = document.getElementById('projectionGroup');
+      const posterPolishRing = document.getElementById('posterPolishRing');
+
+      const layerBg = document.getElementById('layerBg');
+      const layerHeading = document.getElementById('layerHeading');
+      const layerSubtitle = document.getElementById('layerSubtitle');
+      const layerRect = document.getElementById('layerRect');
+      const layerCircle = document.getElementById('layerCircle');
+      const layerAccent = document.getElementById('layerAccent');
+
+      // Easing utilities
+      function clamp01(v) {
+        return v < 0 ? 0 : v > 1 ? 1 : v;
+      }
+
+      function progress(t, start, end) {
+        return clamp01((t - start) / (end - start));
+      }
+
+      function lerp(a, b, p) {
+        return a + (b - a) * p;
+      }
+
+      // Smooth cubic ease-in-out
+      function easeInOutCubic(x) {
+        return x < 0.5
+          ? 4 * x * x * x
+          : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      // Smooth quintic ease-out for precision settling
+      function easeOutQuint(x) {
+        return 1 - Math.pow(1 - x, 5);
+      }
+
+      function easeOutCubic(x) {
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      // Format 3D transform string
+      function setTransform3D(el, x, y, z, rx, ry, rz, s) {
+        el.style.transform =
+          `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) ` +
+          `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg) ` +
+          `scale(${s.toFixed(3)})`;
+      }
+
+      /*
+        LAYER CHOREOGRAPHY SPECIFICATIONS
+        Each layer has 3 spatial states:
+        1. origin: Position right over its corresponding JSON property line in the editor (at 2.0-2.8s)
+        2. float: Independent 3D floating position in Stage 2 (at 3.0-5.0s)
+        3. final: Assembled editorial poster coordinate in Stage 3 (at 5.0-9.0s)
+      */
+      const LAYERS = [
+        {
+          el: layerBg,
+          emergeStart: 2.05,
+          emergeEnd: 3.15,
+          assembleStart: 5.00,
+          assembleEnd: 5.95,
+          floatFreq: 1.4,
+          floatPhase: 0.0,
+          floatAmpY: 2.5,
+          floatAmpRot: 1.0,
+          origin: { x: 0,   y: -48, z: -10, rx: 10, ry: -12, rz: -2, s: 0.45 },
+          float:  { x: 0,   y: 2,   z: -32, rx: 16, ry: -14, rz: -2, s: 0.84 },
+          final:  { x: 0,   y: 0,   z: 0,   rx: 1.5, ry: -2.0, rz: 0, s: 1.00 }
+        },
+        {
+          el: layerRect,
+          emergeStart: 2.35,
+          emergeEnd: 3.45,
+          assembleStart: 5.35,
+          assembleEnd: 6.40,
+          floatFreq: 1.7,
+          floatPhase: 1.1,
+          floatAmpY: 4.0,
+          floatAmpRot: 1.4,
+          origin: { x: -16, y: 24,  z: 18,  rx: 8,  ry: 10,  rz: -3, s: 0.35 },
+          float:  { x: -116, y: 46, z: 32,  rx: 13, ry: 16,  rz: -5, s: 0.86 },
+          final:  { x: -29, y: 42,  z: 7,   rx: 1.5, ry: -2.0, rz: 0, s: 1.00 }
+        },
+        {
+          el: layerCircle,
+          emergeStart: 2.48,
+          emergeEnd: 3.55,
+          assembleStart: 5.60,
+          assembleEnd: 6.65,
+          floatFreq: 1.5,
+          floatPhase: 2.4,
+          floatAmpY: 4.5,
+          floatAmpRot: 1.6,
+          origin: { x: 22,  y: 26,  z: 24,  rx: 10, ry: -12, rz: 4,  s: 0.35 },
+          float:  { x: 118, y: 32,  z: 52,  rx: 12, ry: -16, rz: 6,  s: 0.90 },
+          final:  { x: 35,  y: 28,  z: 14,  rx: 1.5, ry: -2.0, rz: 0, s: 1.00 }
+        },
+        {
+          el: layerHeading,
+          emergeStart: 2.18,
+          emergeEnd: 3.28,
+          assembleStart: 5.88,
+          assembleEnd: 6.90,
+          floatFreq: 1.6,
+          floatPhase: 0.7,
+          floatAmpY: 3.5,
+          floatAmpRot: 1.2,
+          origin: { x: -12, y: -22, z: 22,  rx: 8,  ry: 10,  rz: -2, s: 0.42 },
+          float:  { x: -102, y: -74, z: 48, rx: 11, ry: 14,  rz: -3.5, s: 0.92 },
+          final:  { x: 0,   y: -82, z: 11,  rx: 1.5, ry: -2.0, rz: 0, s: 1.00 }
+        },
+        {
+          el: layerSubtitle,
+          emergeStart: 2.28,
+          emergeEnd: 3.38,
+          assembleStart: 6.18,
+          assembleEnd: 7.15,
+          floatFreq: 1.8,
+          floatPhase: 1.9,
+          floatAmpY: 3.5,
+          floatAmpRot: 1.2,
+          origin: { x: 18,  y: -8,  z: 20,  rx: 8,  ry: -10, rz: 2,  s: 0.42 },
+          float:  { x: 104, y: -60, z: 38,  rx: 10, ry: -14, rz: 3,  s: 0.92 },
+          final:  { x: 0,   y: -44, z: 9,   rx: 1.5, ry: -2.0, rz: 0, s: 1.00 }
+        },
+        {
+          el: layerAccent,
+          emergeStart: 2.60,
+          emergeEnd: 3.68,
+          assembleStart: 6.45,
+          assembleEnd: 7.45,
+          floatFreq: 1.9,
+          floatPhase: 3.1,
+          floatAmpY: 4.0,
+          floatAmpRot: 1.4,
+          origin: { x: 0,   y: 62,  z: 30,  rx: 14, ry: -8,  rz: -2, s: 0.40 },
+          float:  { x: 6,   y: 86,  z: 74,  rx: 14, ry: -10, rz: -3, s: 0.96 },
+          final:  { x: 18,  y: 82,  z: 20,  rx: 1.5, ry: -2.0, rz: 0, s: 1.00 }
+        }
+      ];
+
+      function renderFrame(tSec) {
+        /* ==========================================================
+           1. JSON EDITOR WINDOW & PROGRESSIVE CODE REVEAL (0.0s - 3.3s & 8.75s - 9.0s)
+           ========================================================== */
+        let editorOpacity = 1;
+        let edX = 0, edY = 0, edZ = 0, edRx = 0, edRy = 0, edS = 1;
+
+        if (tSec < 0.25) {
+          const p = easeOutCubic(progress(tSec, 0, 0.25));
+          editorOpacity = lerp(0.85, 1, p);
+          edS = lerp(0.98, 1, p);
+        } else if (tSec >= 2.0 && tSec < 3.35) {
+          // Editor tilts into 3D perspective as layers lift out of it, then recedes
+          const pTilt = easeInOutCubic(progress(tSec, 2.0, 3.25));
+          const pFade = easeInOutCubic(progress(tSec, 2.45, 3.30));
+          edZ = lerp(0, -75, pTilt);
+          edRx = lerp(0, 18, pTilt);
+          edRy = lerp(0, -14, pTilt);
+          edS = lerp(1, 0.88, pTilt);
+          editorOpacity = 1 - pFade;
+        } else if (tSec >= 3.35 && tSec < 8.72) {
+          editorOpacity = 0;
+          edS = 0.88;
+        } else if (tSec >= 8.72) {
+          // Seamless reset back to initial JSON editor state
+          const pReset = easeInOutCubic(progress(tSec, 8.72, 9.0));
+          editorOpacity = lerp(0, 0.85, pReset);
+          edS = lerp(0.94, 0.98, pReset);
+          edZ = lerp(-24, 0, pReset);
+        }
+
+        jsonWindow.style.opacity = editorOpacity.toFixed(3);
+        setTransform3D(jsonWindow, edX, edY, edZ, edRx, edRy, 0, edS);
+
+        // Progressive line-by-line JSON reveal between 0.10s and 1.85s
+        const totalLines = codeLines.length;
+        for (let i = 0; i < totalLines; i++) {
+          const lineStart = 0.08 + i * 0.115;
+          const lineEnd = lineStart + 0.22;
+          let lp = easeOutCubic(progress(tSec, lineStart, lineEnd));
+          if (tSec >= 8.75) {
+            // Prepare lines for next cycle
+            lp = i === 0 ? progress(tSec, 8.85, 9.0) : 0;
+          }
+          const lineEl = codeLines[i];
+          lineEl.style.opacity = lp.toFixed(3);
+          lineEl.style.transform = `translateX(${((1 - lp) * -6).toFixed(2)}px)`;
+        }
+
+        // Restrained yellow syntax highlights (illuminate progressively & brighten at 2.0-3.0s)
+        function setHighlight(el, appearAt) {
+          const active = tSec >= appearAt && tSec < 3.3;
+          el.classList.toggle('active-yellow', active);
+        }
+        setHighlight(hlCanvasBg, 0.55);
+        setHighlight(hlCanvasLayout, 0.70);
+        setHighlight(hlHeading, 0.92);
+        setHighlight(hlSubtitle, 1.08);
+        setHighlight(hlLayerTypo, 1.32);
+        setHighlight(hlLayerGeo, 1.45);
+        setHighlight(hlLayerAcc, 1.58);
+        setHighlight(hlAccentYellow, 1.75);
+
+        /* ==========================================================
+           2. FLOATING 3D LAYERS (2.0s - 5.0s) & ASSEMBLY (5.0s - 8.0s) & REST (8.0s - 9.0s)
+           ========================================================== */
+        // Subtle architectural projection threads during floating stage (2.5s - 5.4s)
+        let threadOpacity = 0;
+        if (tSec >= 2.55 && tSec < 3.4) {
+          threadOpacity = easeInOutCubic(progress(tSec, 2.55, 3.4)) * 0.85;
+        } else if (tSec >= 3.4 && tSec < 4.9) {
+          threadOpacity = 0.85;
+        } else if (tSec >= 4.9 && tSec < 5.7) {
+          threadOpacity = (1 - easeInOutCubic(progress(tSec, 4.9, 5.7))) * 0.85;
+        }
+        projectionGroup.setAttribute('opacity', threadOpacity.toFixed(3));
+
+        // Update each of the 6 physical design layers
+        for (let i = 0; i < LAYERS.length; i++) {
+          const L = LAYERS[i];
+          let x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1, op = 0;
+
+          if (tSec < L.emergeStart) {
+            op = 0;
+          } else if (tSec >= L.emergeStart && tSec < L.assembleStart) {
+            // Stage 2: Emerging from JSON property & floating in 3D space
+            const pEmerge = easeOutCubic(progress(tSec, L.emergeStart, L.emergeEnd));
+            const pFadeIn = easeOutCubic(progress(tSec, L.emergeStart, L.emergeStart + 0.35));
+            op = pFadeIn;
+
+            // Gentle deliberate floating oscillation once emerged
+            const floatEnv = easeInOutCubic(progress(tSec, L.emergeStart + 0.3, L.emergeEnd + 0.4)) *
+                             (1 - easeInOutCubic(progress(tSec, L.assembleStart - 0.25, L.assembleStart)));
+            const waveY = Math.sin(tSec * L.floatFreq * Math.PI + L.floatPhase) * L.floatAmpY * floatEnv;
+            const waveRot = Math.cos(tSec * L.floatFreq * Math.PI + L.floatPhase) * L.floatAmpRot * floatEnv;
+
+            x  = lerp(L.origin.x,  L.float.x,  pEmerge);
+            y  = lerp(L.origin.y,  L.float.y,  pEmerge) + waveY;
+            z  = lerp(L.origin.z,  L.float.z,  pEmerge);
+            rx = lerp(L.origin.rx, L.float.rx, pEmerge) + waveRot * 0.6;
+            ry = lerp(L.origin.ry, L.float.ry, pEmerge) - waveRot * 0.6;
+            rz = lerp(L.origin.rz, L.float.rz, pEmerge) + waveRot * 0.4;
+            s  = lerp(L.origin.s,  L.float.s,  pEmerge);
+          } else if (tSec >= L.assembleStart && tSec < 8.72) {
+            // Stage 3: Layer Assembly (5.0s - 7.5s), Alignment Polish (7.5s - 8.0s), Resting State (8.0s - 8.72s)
+            op = 1;
+            const pAsm = easeInOutCubic(progress(tSec, L.assembleStart, L.assembleEnd));
+
+            // Final alignment lock from 7.45s to 7.95s flattens micro-tilt to ultra-crisp editorial poise
+            const pPolish = easeOutQuint(progress(tSec, 7.45, 7.95));
+
+            const targetRx = lerp(L.final.rx, 0.6, pPolish);
+            const targetRy = lerp(L.final.ry, -0.8, pPolish);
+
+            x  = lerp(L.float.x,  L.final.x,  pAsm);
+            y  = lerp(L.float.y,  L.final.y,  pAsm);
+            z  = lerp(L.float.z,  L.final.z,  pAsm);
+            rx = lerp(L.float.rx, targetRx,   pAsm);
+            ry = lerp(L.float.ry, targetRy,   pAsm);
+            rz = lerp(L.float.rz, L.final.rz, pAsm);
+            s  = lerp(L.float.s,  L.final.s,  pAsm);
+          } else {
+            // Seamless reset transition (8.72s - 9.00s)
+            const pExit = easeInOutCubic(progress(tSec, 8.72, 8.98));
+            op = 1 - pExit;
+            x  = lerp(L.final.x, 0, pExit);
+            y  = lerp(L.final.y, 0, pExit);
+            z  = lerp(L.final.z, -18, pExit);
+            rx = lerp(0.6, 0, pExit);
+            ry = lerp(-0.8, 0, pExit);
+            rz = 0;
+            s  = lerp(1.0, 0.92, pExit);
+          }
+
+          L.el.style.opacity = op.toFixed(3);
+          setTransform3D(L.el, x, y, z, rx, ry, rz, s);
+        }
+
+        // Subtle yellow polish highlight around the assembled poster during 7.45s - 8.15s
+        let polishOp = 0;
+        if (tSec >= 7.42 && tSec < 7.75) {
+          polishOp = easeInOutCubic(progress(tSec, 7.42, 7.75)) * 0.85;
+        } else if (tSec >= 7.75 && tSec < 8.20) {
+          polishOp = (1 - easeInOutCubic(progress(tSec, 7.75, 8.20))) * 0.85;
+        }
+        posterPolishRing.style.opacity = polishOp.toFixed(3);
+      }
+
+      // Respect prefers-reduced-motion by displaying the completed static composition
+      const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      let animationFrameId = null;
+      let startTime = performance.now();
+
+      function tick(now) {
+        if (reducedMotionQuery.matches) {
+          renderFrame(8.25); // Resting completed composition
+          return;
+        }
+        const elapsedMs = (now - startTime) % CYCLE_MS;
+        renderFrame(elapsedMs / 1000);
+        animationFrameId = requestAnimationFrame(tick);
+      }
+
+      function startLoop() {
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+        if (reducedMotionQuery.matches) {
+          renderFrame(8.25);
+        } else {
+          startTime = performance.now();
+          animationFrameId = requestAnimationFrame(tick);
+        }
+      }
+
+      reducedMotionQuery.addEventListener('change', startLoop);
+      startLoop();
+    })();
+  </script>
+</body>
+</html>

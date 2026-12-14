@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HTML to Image — Animated Visualization</title>
+  <style>
+    :root {
+      --bg-canvas: #FFFFFF;
+      --brand-white: #FFFFFF;
+      --brand-yellow: #F5C542;
+      --brand-yellow-soft: rgba(245, 197, 66, 0.22);
+      --brand-yellow-border: rgba(245, 197, 66, 0.55);
+      --brand-black: #111111;
+
+      --panel-bg-top: #FFFFFF;
+      --panel-bg-bottom: #FCFCFD;
+      --panel-border: rgba(17, 17, 17, 0.09);
+      --panel-highlight: rgba(255, 255, 255, 0.95);
+
+      --syntax-punc: #71717A;
+      --syntax-tag: #111111;
+      --syntax-attr: #52525B;
+      --syntax-text: #3F3F46;
+
+      --duration: 8.4s;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-canvas);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+    }
+
+    /* ==========================================================================
+       480 x 320 Reference Container
+       ========================================================================== */
+    .viewport-wrapper {
+      width: 100%;
+      height: 100%;
+      max-width: 480px;
+      max-height: 320px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stage {
+      width: 480px;
+      height: 320px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 24% 50%, rgba(17, 17, 17, 0.016) 0%, transparent 54%),
+        radial-gradient(circle at 76% 50%, rgba(245, 197, 66, 0.06) 0%, transparent 54%),
+        var(--bg-canvas);
+      transform-origin: center center;
+      flex-shrink: 0;
+    }
+
+    /* Subtle warm ambient stage bloom during the rendered state */
+    .stage-ambient {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(
+        circle at 368px 160px,
+        rgba(245, 197, 66, 0.14) 0%,
+        rgba(245, 197, 66, 0.035) 38%,
+        transparent 66%
+      );
+      opacity: 0;
+      pointer-events: none;
+      animation: ambientBloom var(--duration) var(--ease-in-out) infinite;
+    }
+
+    /* ==========================================================================
+       Horizontal Composition Layout
+       ========================================================================== */
+    .composition {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 424px;
+      height: 180px;
+    }
+
+    /* Shared Light Surface Panel */
+    .panel {
+      width: 178px;
+      height: 180px;
+      border-radius: 11px;
+      background: linear-gradient(180deg, var(--panel-bg-top) 0%, var(--panel-bg-bottom) 100%);
+      border: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* 3-Layer Shadow System:
+       Layer A: Soft wide ambient shadow
+       Layer B: Sharp contact shadow close to edges
+       Layer C: Subtle warm accent shadow on the preview panel */
+    .code-panel {
+      flex-shrink: 0;
+      box-shadow:
+        0 18px 34px -14px rgba(17, 17, 17, 0.075),
+        0 4px 10px -2px rgba(17, 17, 17, 0.045),
+        0 1px 2px 0 rgba(17, 17, 17, 0.03),
+        inset 0 1px 0 0 var(--panel-highlight);
+    }
+
+    .preview-panel {
+      flex-shrink: 0;
+      box-shadow:
+        0 22px 42px -12px rgba(17, 17, 17, 0.105),
+        0 6px 14px -3px rgba(17, 17, 17, 0.055),
+        0 10px 24px -6px rgba(245, 197, 66, 0.13),
+        inset 0 1px 0 0 var(--panel-highlight);
+      animation: previewScale var(--duration) var(--ease-in-out) infinite;
+    }
+
+    /* Minimal Window Header with Apple-style Traffic Light Controls (7.5px) */
+    .panel-header {
+      height: 26px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(17, 17, 17, 0.06);
+      background: #F7F7F8;
+      flex-shrink: 0;
+    }
+
+    .window-controls {
+      display: flex;
+      align-items: center;
+      gap: 5.5px;
+    }
+
+    .traffic-dot {
+      width: 7.5px;
+      height: 7.5px;
+      border-radius: 50%;
+      border: 0.5px solid rgba(17, 17, 17, 0.12);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+      cursor: default;
+    }
+
+    .traffic-dot:hover {
+      transform: scale(1.12);
+      filter: brightness(0.93);
+    }
+
+    /* Muted, sophisticated macOS traffic-light shades */
+    .dot-close { background: #E56B63; }
+    .dot-min   { background: #E9BC47; }
+    .dot-max   { background: #5AB869; }
+
+    /* ==========================================================================
+       1. Code Panel (Left)
+       ========================================================================== */
+    .code-body {
+      flex: 1;
+      padding: 12px 10px 11px 9px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 9px;
+      line-height: 1.45;
+      letter-spacing: -0.01em;
+      background: #FFFFFF;
+    }
+
+    .code-line {
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+      opacity: 0;
+      transform: translateX(-4px);
+      border-radius: 3px;
+      padding: 1px 3px;
+      border-left: 1.5px solid transparent;
+    }
+
+    .line-num {
+      width: 12px;
+      color: #A1A1AA;
+      font-size: 8px;
+      text-align: right;
+      margin-right: 7px;
+      flex-shrink: 0;
+    }
+
+    .indent-1 {
+      padding-left: 8px;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    /* Restrained Monochrome + Brand Yellow Syntax Highlighting */
+    .tok-punc {
+      color: var(--syntax-punc);
+    }
+
+    .tok-tag {
+      color: var(--syntax-tag);
+      font-weight: 600;
+    }
+
+    .tok-attr {
+      color: var(--syntax-attr);
+    }
+
+    .tok-val {
+      color: var(--brand-black);
+      background: rgba(245, 197, 66, 0.22);
+      border: 1px solid rgba(245, 197, 66, 0.48);
+      border-radius: 3px;
+      padding: 0 3px;
+      line-height: 1.25;
+      font-weight: 500;
+    }
+
+    /* Progressive Code Line Animations & Coordinated Scan Highlights */
+    .line-1 { animation: codeLine1 var(--duration) var(--ease-out) infinite; }
+    .line-2 { animation: codeLine2 var(--duration) var(--ease-out) infinite; }
+    .line-3 { animation: codeLine3 var(--duration) var(--ease-out) infinite; }
+    .line-4 { animation: codeLine4 var(--duration) var(--ease-out) infinite; }
+    .line-5 { animation: codeLine5 var(--duration) var(--ease-out) infinite; }
+    .line-6 { animation: codeLine6 var(--duration) var(--ease-out) infinite; }
+
+    /* Subtle active border reaction on Code Panel while compiling */
+    .code-panel::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 11px;
+      pointer-events: none;
+      box-shadow: inset 0 0 0 1px rgba(245, 197, 66, 0.65);
+      opacity: 0;
+      animation: codePanelPulse var(--duration) var(--ease-in-out) infinite;
+    }
+
+    /* ==========================================================================
+       2. Transformation Connection & Live Status Indicator (Center)
+       ========================================================================== */
+    .connector {
+      width: 68px;
+      height: 44px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin: 0 -1px;
+    }
+
+    .connector-track-wrap {
+      width: 100%;
+      height: 14px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Base Hairline Track */
+    .connector-track {
+      width: 100%;
+      height: 1px;
+      background: linear-gradient(
+        90deg,
+        rgba(17, 17, 17, 0.14) 0%,
+        rgba(17, 17, 17, 0.24) 50%,
+        rgba(17, 17, 17, 0.14) 100%
+      );
+      position: relative;
+      overflow: visible;
+    }
+
+    /* Subtle Terminal Anchors */
+    .node {
+      position: absolute;
+      top: 50%;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: #FFFFFF;
+      border: 1px solid rgba(17, 17, 17, 0.28);
+      z-index: 3;
+    }
+
+    .node-left {
+      left: 0;
+      animation: nodeLeftGlow var(--duration) var(--ease-in-out) infinite;
+    }
+
+    .node-right {
+      left: 100%;
+      animation: nodeRightGlow var(--duration) var(--ease-in-out) infinite;
+    }
+
+    /* Traveling Brand Yellow Signal */
+    .signal-mask {
+      position: absolute;
+      inset: -10px 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .signal {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 32px;
+      height: 2px;
+      transform: translate(-34px, -50%);
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(245, 197, 66, 0.45) 40%,
+        var(--brand-yellow) 85%,
+        var(--brand-black) 100%
+      );
+      border-radius: 99px;
+      filter: drop-shadow(0 0 4px rgba(245, 197, 66, 0.65));
+      opacity: 0;
+      animation: signalTravel var(--duration) var(--ease-in-out) infinite;
+    }
+
+    .signal::after {
+      content: "";
+      position: absolute;
+      right: -1px;
+      top: 50%;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--brand-black);
+      border: 1px solid var(--brand-yellow);
+      transform: translateY(-50%);
+      box-shadow:
+        0 0 0 2px rgba(245, 197, 66, 0.45),
+        0 0 7px 1px rgba(245, 197, 66, 0.55);
+    }
+
+    /* ==========================================================================
+       3. Image Preview Panel (Right)
+       ========================================================================== */
+    /* Restrained Warm Accent Ring on Preview Panel when Render Completes */
+    .preview-glow-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 11px;
+      pointer-events: none;
+      z-index: 5;
+      box-shadow:
+        inset 0 0 0 1.25px rgba(245, 197, 66, 0.88),
+        0 12px 28px -8px rgba(245, 197, 66, 0.28);
+      opacity: 0;
+      animation: previewGlow var(--duration) var(--ease-in-out) infinite;
+    }
+
+    .preview-body {
+      flex: 1;
+      padding: 7px 8px 6px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: #FFFFFF;
+    }
+
+    .canvas-frame {
+      width: 100%;
+      height: 122px;
+      border-radius: 5px;
+      background-color: #FAFAFB;
+      border: 1px solid rgba(17, 17, 17, 0.08);
+      position: relative;
+      overflow: hidden;
+      /* Very faint alignment grid behind the landscape */
+      background-image:
+        linear-gradient(to right, rgba(17, 17, 17, 0.032) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(17, 17, 17, 0.032) 1px, transparent 1px);
+      background-size: 16px 16px;
+      background-position: center center;
+    }
+
+    /* Thin, precise corner alignment markers */
+    .corner-marker {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      border-color: rgba(17, 17, 17, 0.24);
+      border-style: solid;
+      pointer-events: none;
+      z-index: 4;
+    }
+    .cm-tl { top: 3px; left: 3px; border-width: 1px 0 0 1px; }
+    .cm-tr { top: 3px; right: 3px; border-width: 1px 1px 0 0; }
+    .cm-bl { bottom: 3px; left: 3px; border-width: 0 0 1px 1px; }
+    .cm-br { bottom: 3px; right: 3px; border-width: 0 1px 1px 0; }
+
+    /* Understated Canvas Dimension Indicator Footer */
+    .canvas-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 1px 0 1px;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 7px;
+      color: #A1A1AA;
+      letter-spacing: 0.01em;
+    }
+
+    .canvas-meta-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .canvas-meta-dot {
+      width: 3.5px;
+      height: 3.5px;
+      border-radius: 50%;
+      background: rgba(245, 197, 66, 0.85);
+    }
+
+    .dimension-tag {
+      color: #71717A;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
+
+    .landscape-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* SVG Landscape Layer Animations */
+    .svg-sky {
+      opacity: 0;
+      animation: revealSky var(--duration) var(--ease-out) infinite;
+    }
+
+    .svg-stars {
+      opacity: 0;
+      animation: revealStars var(--duration) var(--ease-out) infinite;
+    }
+
+    .svg-sun-group {
+      opacity: 0;
+      transform: translateY(7px) scale(0.94);
+      transform-origin: 108px 46px;
+      animation: revealSun var(--duration) var(--ease-out) infinite;
+    }
+
+    .svg-hill-far {
+      opacity: 0;
+      transform: translateY(10px);
+      animation: revealHillFar var(--duration) var(--ease-out) infinite;
+    }
+
+    .svg-hill-mid {
+      opacity: 0;
+      transform: translateY(12px);
+      animation: revealHillMid var(--duration) var(--ease-out) infinite;
+    }
+
+    .svg-hill-near {
+      opacity: 0;
+      transform: translateY(14px);
+      animation: revealHillNear var(--duration) var(--ease-out) infinite;
+    }
+
+    .svg-sheen {
+      opacity: 0;
+      animation: revealSheen var(--duration) var(--ease-in-out) infinite;
+    }
+
+    /* ==========================================================================
+       Deterministic Keyframe Timeline (8.4s Cycle)
+       ========================================================================== */
+
+    @keyframes codeLine1 {
+      0%, 5%    { opacity: 0; transform: translateX(-4px); background: transparent; border-left-color: transparent; }
+      10%, 26%  { opacity: 1; transform: translateX(0); background: transparent; border-left-color: transparent; }
+      28%, 31%  { opacity: 1; transform: translateX(0); background: rgba(245, 197, 66, 0.14); border-left-color: #F5C542; }
+      34%, 86%  { opacity: 1; transform: translateX(0); background: transparent; border-left-color: transparent; }
+      94%, 100% { opacity: 0; transform: translateX(0); background: transparent; border-left-color: transparent; }
+    }
+
+    @keyframes codeLine2 {
+      0%, 8.5%  { opacity: 0; transform: translateX(-4px); background: transparent; border-left-color: transparent; }
+      13.5%, 29%{ opacity: 1; transform: translateX(0); background: transparent; border-left-color: transparent; }
+      31%, 34%  { opacity: 1; transform: translateX(0); background: rgba(245, 197, 66, 0.14); border-left-color: #F5C542; }
+      37%, 86%  { opacity: 1; transform: translateX(0); background: transparent; border-left-color: transparent; }
+      94%, 100% { opacity: 0; transform: translateX(0); background: transparent; border-left-color: transparent; }
+    }
+
+    @keyframes codeLine3 {
+      0%, 12%   { opacity: 0; transform: translateX(-4px); background: transparent; border-left-color: transparent; }
+      17%, 32%  { opacity: 1; transform: translateX(0); background: transparent; border-left-color: transparent; }
+      34%, 37%  { opacity: 1; transform: translateX(0); background: rgba(245, 197, 66, 0.14); border-left-color: #F5C542; }
+      40%, 86%  { opacity: 1; transform: translateX(0); background: transparent; border-left-color: transparent; }
+      94%, 100% { opacity: 0; transform: translateX(0); background: transparent; border-left-color: transparent; }
+    }
+
+    @keyframes codeLine4 {
+      0%, 15.5% { opacity: 0; transform: translateX(-4px); background: transparent; border-left-color: transparent; }
+      20.5%, 35%{ opacity: 1; transform: translateX(0); background: transparent; border-left-color: transparent; }
+      37%, 40%  { opacity: 1; transform: translateX(0); background: rgba(245, 197, 66, 0.14); border-left-color: #F5C542; }
+      43%, 86%  { opacity: 1; transform: translateX(0); background: transparent; border-left-color: transparent; }
+      94%, 100% { opacity: 0; transform: translateX(0); background: transparent; border-left-color: transparent; }
+    }
+
+    @keyframes codeLine5 {
+      0%, 19%   { opacity: 0; transform: translateX(-4px); background: transparent; border-left-color: transparent; }
+      24%, 38%  { opacity: 1; transform: translateX(0); background: transparent; border-left-color: transparent; }
+      40%, 43%  { opacity: 1; transform: translateX(0); background: rgba(245, 197, 66, 0.14); border-left-color: #F5C542; }
+      46%, 86%  { opacity: 1; transform: translateX(0); background: transparent; border-left-color: transparent; }
+      94%, 100% { opacity: 0; transform: translateX(0); background: transparent; border-left-color: transparent; }
+    }
+
+    @keyframes codeLine6 {
+      0%, 22.5% { opacity: 0; transform: translateX(-4px); background: transparent; border-left-color: transparent; }
+      27.5%, 86%{ opacity: 1; transform: translateX(0); background: transparent; border-left-color: transparent; }
+      94%, 100% { opacity: 0; transform: translateX(0); background: transparent; border-left-color: transparent; }
+    }
+
+    @keyframes codePanelPulse {
+      0%, 25%  { opacity: 0; }
+      30%, 42% { opacity: 1; }
+      47%, 100%{ opacity: 0; }
+    }
+
+    @keyframes nodeLeftGlow {
+      0%, 27% {
+        background: #FFFFFF;
+        border-color: rgba(17, 17, 17, 0.28);
+        box-shadow: none;
+      }
+      31%, 40% {
+        background: #F5C542;
+        border-color: #111111;
+        box-shadow: 0 0 0 3px rgba(245, 197, 66, 0.32);
+      }
+      45%, 100% {
+        background: #FFFFFF;
+        border-color: rgba(17, 17, 17, 0.28);
+        box-shadow: none;
+      }
+    }
+
+    @keyframes signalTravel {
+      0%, 29% {
+        opacity: 0;
+        transform: translate(-34px, -50%);
+      }
+      32% {
+        opacity: 1;
+      }
+      43% {
+        opacity: 1;
+      }
+      46%, 100% {
+        opacity: 0;
+        transform: translate(70px, -50%);
+      }
+    }
+
+    @keyframes nodeRightGlow {
+      0%, 42% {
+        background: #FFFFFF;
+        border-color: rgba(17, 17, 17, 0.28);
+        box-shadow: none;
+      }
+      45%, 84% {
+        background: #F5C542;
+        border-color: #111111;
+        box-shadow: 0 0 0 3px rgba(245, 197, 66, 0.35);
+      }
+      92%, 100% {
+        background: #FFFFFF;
+        border-color: rgba(17, 17, 17, 0.28);
+        box-shadow: none;
+      }
+    }
+
+    /* SVG Landscape Reveal Keyframes */
+    @keyframes revealSky {
+      0%, 44%  { opacity: 0; }
+      54%, 86% { opacity: 1; }
+      94%, 100%{ opacity: 0; }
+    }
+
+    @keyframes revealStars {
+      0%, 48%  { opacity: 0; }
+      58%, 86% { opacity: 0.55; }
+      94%, 100%{ opacity: 0; }
+    }
+
+    @keyframes revealSun {
+      0%, 48%  { opacity: 0; transform: translateY(7px) scale(0.94); }
+      59%, 86% { opacity: 1; transform: translateY(0) scale(1); }
+      94%, 100%{ opacity: 0; transform: translateY(0) scale(0.98); }
+    }
+
+    @keyframes revealHillFar {
+      0%, 51%  { opacity: 0; transform: translateY(10px); }
+      61%, 86% { opacity: 1; transform: translateY(0); }
+      94%, 100%{ opacity: 0; transform: translateY(3px); }
+    }
+
+    @keyframes revealHillMid {
+      0%, 54%  { opacity: 0; transform: translateY(12px); }
+      64%, 86% { opacity: 1; transform: translateY(0); }
+      94%, 100%{ opacity: 0; transform: translateY(4px); }
+    }
+
+    @keyframes revealHillNear {
+      0%, 57%  { opacity: 0; transform: translateY(14px); }
+      67%, 86% { opacity: 1; transform: translateY(0); }
+      94%, 100%{ opacity: 0; transform: translateY(5px); }
+    }
+
+    @keyframes revealSheen {
+      0%, 61%  { opacity: 0; }
+      69%, 86% { opacity: 1; }
+      94%, 100%{ opacity: 0; }
+    }
+
+    /* Preview Micro-interactions: 98.2% -> 100% scale & temporary yellow border accent */
+    @keyframes previewScale {
+      0%, 42%  { transform: scale(0.982); }
+      67%, 88% { transform: scale(1); }
+      96%, 100%{ transform: scale(0.982); }
+    }
+
+    @keyframes previewGlow {
+      0%, 64%  { opacity: 0; }
+      68%, 77% { opacity: 1; }
+      83%, 100%{ opacity: 0; }
+    }
+
+    @keyframes ambientBloom {
+      0%, 60%  { opacity: 0; }
+      68%, 84% { opacity: 1; }
+      94%, 100%{ opacity: 0; }
+    }
+
+    /* ==========================================================================
+       Reduced Motion Accessibility Support
+       ========================================================================== */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+
+      .code-line {
+        opacity: 1 !important;
+        transform: none !important;
+      }
+
+      .svg-sky,
+      .svg-sun-group,
+      .svg-hill-far,
+      .svg-hill-mid,
+      .svg-hill-near,
+      .svg-sheen,
+      .stage-ambient,
+      .preview-panel {
+        opacity: 1 !important;
+        transform: none !important;
+      }
+
+      .svg-stars {
+        opacity: 0.55 !important;
+      }
+
+      .signal {
+        opacity: 1 !important;
+        transform: translate(18px, -50%) !important;
+      }
+
+      .node-left,
+      .node-right {
+        background: #F5C542 !important;
+        border-color: #111111 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport-wrapper" id="viewport">
+    <div class="stage" id="stage">
+      <div class="stage-ambient"></div>
+
+      <div class="composition">
+        <!-- 1. Code Panel (Left) -->
+        <div class="panel code-panel" aria-hidden="true">
+          <div class="panel-header">
+            <div class="window-controls">
+              <span class="traffic-dot dot-close"></span>
+              <span class="traffic-dot dot-min"></span>
+              <span class="traffic-dot dot-max"></span>
+            </div>
+          </div>
+
+          <div class="code-body">
+            <div class="code-line line-1">
+              <span class="line-num">1</span>
+              <span class="tok-punc">&lt;</span><span class="tok-tag">scene</span>&nbsp;<span class="tok-attr">view</span><span class="tok-punc">=</span><span class="tok-val">"dusk"</span><span class="tok-punc">&gt;</span>
+            </div>
+            <div class="code-line line-2">
+              <span class="line-num">2</span>
+              <span class="indent-1"><span class="tok-punc">&lt;</span><span class="tok-tag">sky</span>&nbsp;<span class="tok-attr">tint</span><span class="tok-punc">=</span><span class="tok-val">"warm"</span><span class="tok-punc">/&gt;</span></span>
+            </div>
+            <div class="code-line line-3">
+              <span class="line-num">3</span>
+              <span class="indent-1"><span class="tok-punc">&lt;</span><span class="tok-tag">sun</span>&nbsp;<span class="tok-attr">glow</span><span class="tok-punc">=</span><span class="tok-val">"0.85"</span><span class="tok-punc">/&gt;</span></span>
+            </div>
+            <div class="code-line line-4">
+              <span class="line-num">4</span>
+              <span class="indent-1"><span class="tok-punc">&lt;</span><span class="tok-tag">ridge</span>&nbsp;<span class="tok-attr">z</span><span class="tok-punc">=</span><span class="tok-val">"far"</span><span class="tok-punc">/&gt;</span></span>
+            </div>
+            <div class="code-line line-5">
+              <span class="line-num">5</span>
+              <span class="indent-1"><span class="tok-punc">&lt;</span><span class="tok-tag">ridge</span>&nbsp;<span class="tok-attr">z</span><span class="tok-punc">=</span><span class="tok-val">"near"</span><span class="tok-punc">/&gt;</span></span>
+            </div>
+            <div class="code-line line-6">
+              <span class="line-num">6</span>
+              <span class="tok-punc">&lt;/</span><span class="tok-tag">scene</span><span class="tok-punc">&gt;</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Transformation Connection (Center) -->
+        <div class="connector" aria-hidden="true">
+          <div class="connector-track-wrap">
+            <div class="connector-track">
+              <span class="node node-left"></span>
+              <span class="node node-right"></span>
+              <div class="signal-mask">
+                <div class="signal"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Image Preview Panel (Right) -->
+        <div class="panel preview-panel" aria-hidden="true">
+          <div class="preview-glow-ring"></div>
+
+          <div class="panel-header">
+            <div class="window-controls">
+              <span class="traffic-dot dot-close"></span>
+              <span class="traffic-dot dot-min"></span>
+              <span class="traffic-dot dot-max"></span>
+            </div>
+          </div>
+
+          <div class="preview-body">
+            <div class="canvas-frame">
+              <span class="corner-marker cm-tl"></span>
+              <span class="corner-marker cm-tr"></span>
+              <span class="corner-marker cm-bl"></span>
+              <span class="corner-marker cm-br"></span>
+
+              <svg class="landscape-svg" viewBox="0 0 160 114" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <!-- Warm Neutral & Soft Yellow Sky Gradient -->
+                  <linearGradient id="skyGrad" x1="80" y1="0" x2="80" y2="100" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88" />
+                    <stop offset="48%" stop-color="#FBFBF9" stop-opacity="0.92" />
+                    <stop offset="82%" stop-color="#FDF6DF" stop-opacity="0.96" />
+                    <stop offset="100%" stop-color="#FBE8AC" />
+                  </linearGradient>
+
+                  <!-- Warm Brand Yellow Horizon Glow -->
+                  <radialGradient id="horizonGlow" cx="108" cy="48" r="68" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#F5C542" stop-opacity="0.36" />
+                    <stop offset="55%" stop-color="#F5C542" stop-opacity="0.11" />
+                    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+                  </radialGradient>
+
+                  <!-- Sun Core & Halo -->
+                  <radialGradient id="sunHalo" cx="108" cy="38" r="26" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#F5C542" stop-opacity="0.52" />
+                    <stop offset="45%" stop-color="#F5C542" stop-opacity="0.18" />
+                    <stop offset="100%" stop-color="#F5C542" stop-opacity="0" />
+                  </radialGradient>
+
+                  <linearGradient id="sunDisc" x1="108" y1="28" x2="108" y2="48" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#F7D060" />
+                    <stop offset="100%" stop-color="#F5C542" />
+                  </linearGradient>
+
+                  <!-- Layered Geometric Hill Gradients -->
+                  <linearGradient id="hillFarGrad" x1="45" y1="50" x2="55" y2="114" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#D4D4D8" />
+                    <stop offset="100%" stop-color="#A1A1AA" />
+                  </linearGradient>
+
+                  <linearGradient id="hillMidGrad" x1="115" y1="58" x2="115" y2="114" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#3F3F46" />
+                    <stop offset="100%" stop-color="#27272A" />
+                  </linearGradient>
+
+                  <linearGradient id="hillNearGrad" x1="70" y1="78" x2="70" y2="114" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#18181B" />
+                    <stop offset="100%" stop-color="#111111" />
+                  </linearGradient>
+
+                  <!-- Ridge Rim Highlights -->
+                  <linearGradient id="rimFar" x1="0" y1="0" x2="160" y2="0" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.4" />
+                    <stop offset="55%" stop-color="#F5C542" stop-opacity="0.75" />
+                    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.3" />
+                  </linearGradient>
+
+                  <linearGradient id="rimMid" x1="25" y1="0" x2="160" y2="0" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#F5C542" stop-opacity="0.18" />
+                    <stop offset="52%" stop-color="#F5C542" stop-opacity="0.85" />
+                    <stop offset="100%" stop-color="#F5C542" stop-opacity="0.25" />
+                  </linearGradient>
+
+                  <linearGradient id="rimNear" x1="0" y1="0" x2="160" y2="0" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#52525B" stop-opacity="0.6" />
+                    <stop offset="60%" stop-color="#F5C542" stop-opacity="0.55" />
+                    <stop offset="100%" stop-color="#3F3F46" stop-opacity="0.2" />
+                  </linearGradient>
+                </defs>
+
+                <!-- Sky Layer -->
+                <g class="svg-sky">
+                  <rect width="160" height="114" fill="url(#skyGrad)" />
+                  <rect width="160" height="114" fill="url(#horizonGlow)" />
+                </g>
+
+                <!-- Minimal Calibration Stars -->
+                <g class="svg-stars">
+                  <circle cx="26" cy="18" r="0.85" fill="#71717A" fill-opacity="0.45" />
+                  <circle cx="58" cy="13" r="0.9" fill="#52525B" fill-opacity="0.5" />
+                  <circle cx="42" cy="30" r="0.75" fill="#71717A" fill-opacity="0.35" />
+                  <circle cx="84" cy="16" r="0.8" fill="#D9A316" fill-opacity="0.55" />
+                  <circle cx="138" cy="14" r="0.85" fill="#71717A" fill-opacity="0.4" />
+                </g>
+
+                <!-- Glowing Brand Yellow Sun -->
+                <g class="svg-sun-group">
+                  <circle cx="108" cy="38" r="24" fill="url(#sunHalo)" />
+                  <circle cx="108" cy="38" r="9.5" fill="url(#sunDisc)" />
+                </g>
+
+                <!-- Far Geometric Hill -->
+                <g class="svg-hill-far">
+                  <path
+                    d="M-6 82 L42 52 C46 49.2 51 49.4 54.8 52.5 L98 83 L166 74 L166 116 L-6 116 Z"
+                    fill="url(#hillFarGrad)"
+                  />
+                  <path
+                    d="M-6 82 L42 52 C46 49.2 51 49.4 54.8 52.5 L98 83"
+                    stroke="url(#rimFar)"
+                    stroke-width="1"
+                    stroke-linecap="round"
+                  />
+                </g>
+
+                <!-- Mid Geometric Hill -->
+                <g class="svg-hill-mid">
+                  <path
+                    d="M16 116 L78 64 C82.2 60 88.5 59.8 93 63.4 L166 110 L166 116 Z"
+                    fill="url(#hillMidGrad)"
+                  />
+                  <path
+                    d="M16 116 L78 64 C82.2 60 88.5 59.8 93 63.4 L166 110"
+                    stroke="url(#rimMid)"
+                    stroke-width="1"
+                    stroke-linecap="round"
+                  />
+                </g>
+
+                <!-- Foreground Geometric Hill -->
+                <g class="svg-hill-near">
+                  <path
+                    d="M-6 89 C24 78 58 80 92 92 C118 101 142 102 166 97 L166 116 L-6 116 Z"
+                    fill="url(#hillNearGrad)"
+                  />
+                  <path
+                    d="M-6 89 C24 78 58 80 92 92 C118 101 142 102 166 97"
+                    stroke="url(#rimNear)"
+                    stroke-width="0.9"
+                    stroke-linecap="round"
+                  />
+                </g>
+
+                <!-- Subtle Top Glass Reflection -->
+                <g class="svg-sheen">
+                  <path
+                    d="M0 0 L85 0 L44 114 L0 114 Z"
+                    fill="#FFFFFF"
+                    fill-opacity="0.18"
+                  />
+                </g>
+              </svg>
+            </div>
+
+            <div class="canvas-meta">
+              <span class="canvas-meta-left">
+                <span class="canvas-meta-dot"></span>
+                <span>CANVAS</span>
+              </span>
+              <span class="dimension-tag">1200 × 800</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const viewport = document.getElementById('viewport');
+      const stage = document.getElementById('stage');
+
+      function updateScale() {
+        if (!viewport || !stage) return;
+        const vw = viewport.clientWidth || window.innerWidth;
+        const vh = viewport.clientHeight || window.innerHeight;
+        const scale = Math.min(1, vw / 480, vh / 320);
+        stage.style.transform = `scale(${scale})`;
+      }
+
+      window.addEventListener('resize', updateScale, { passive: true });
+      updateScale();
+    })();
+  </script>
+</body>
+</html>

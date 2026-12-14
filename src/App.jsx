@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState, Suspense, lazy } from "react";
 import styles from "./styles/Home.module.css";
 
-import { Header, Hero, Footer, FeatureCards, suppressInputCardReveal } from "./components";
+import { Header, Hero, Footer, FeatureCards, FeatureShowcase, suppressInputCardReveal } from "./components";
 
 const HtmlConverter = lazy(() => import("./components/HtmlConverter"));
 const MermaidConverter = lazy(() => import("./components/MermaidConverter"));
@@ -91,6 +91,9 @@ export default function App() {
             )}
           </Suspense>
         </section>
+
+        {/* ── FEATURE SHOWCASE ───────────────────────── */}
+        <FeatureShowcase />
 
         {/* ── FEATURE CARDS ──────────────────────────── */}
         <FeatureCards
