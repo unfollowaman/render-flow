@@ -186,7 +186,7 @@
   font-weight: 900;
   line-height: 1.05;
   letter-spacing: -0.03em;
-  color: #c26a00;
+  color: #ffa100;
   margin-bottom: 20px;
 }
 
@@ -451,7 +451,7 @@
   font-family: 'Montserrat', sans-serif;
   font-size: 12px;
   font-weight: 700;
-  color: #9a5000;
+  color: #ffa100;
   padding: 6px 14px;
   border-radius: 8px;
   cursor: pointer;
@@ -707,7 +707,7 @@
 }
 
 .copyBtn {
-  color: #9a5400;
+  color: #f59e0b;
   border-color: rgba(245, 158, 11, 0.3);
 }
 
@@ -727,7 +727,7 @@
 .dragDropHint {
   font-family: 'Instrument Serif', Georgia, serif;
   font-size: 14px;
-  color: #5a6a64;
+  color: #8c9894;
   font-style: italic;
   margin-top: 2px;
   margin-bottom: 4px;

@@ -931,7 +931,7 @@ export const InputCard = forwardRef(function InputCard({
               flex: 1,
               width: '100%',
               background: mode === cfg.mode ? 'rgba(255,161,0,0.1)' : undefined,
-              color: mode === cfg.mode ? '#9a5000' : undefined,
+              color: mode === cfg.mode ? '#ffa100' : undefined,
               border: mode === cfg.mode ? '1px solid rgba(255,161,0,0.3)' : undefined
             }}
             onClick={() => setMode(cfg.mode)}
