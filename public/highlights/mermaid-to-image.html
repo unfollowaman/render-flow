@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mermaid-to-Diagram Animated Visualization</title>
+  <style>
+    :root {
+      --white: #FFFFFF;
+      --warm-white: #F8F8F6;
+      --light-grey: #E8E8E5;
+      --mid-grey: #A3A3A3;
+      --charcoal: #292929;
+      --black: #111111;
+      --yellow: #F5C542;
+      --yellow-soft: rgba(245, 197, 66, 0.18);
+      --yellow-border: rgba(245, 197, 66, 0.65);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--white);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Responsive 480 x 320 reference stage */
+    .stage-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 480px;
+      aspect-ratio: 480 / 320;
+      background-color: var(--white);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .scene-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+    }
+
+    /* Code editor window inside SVG foreignObject for crisp typography & 3D perspective */
+    .editor-perspective {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 900px;
+    }
+
+    .code-window {
+      width: 55.833%; /* 268px at 480px reference */
+      background: var(--white);
+      border: 1px solid var(--light-grey);
+      border-radius: 8px;
+      box-shadow:
+        0 18px 36px -12px rgba(17, 17, 17, 0.08),
+        0 4px 10px -2px rgba(17, 17, 17, 0.05),
+        0 0 0 1px rgba(17, 17, 17, 0.02);
+      overflow: hidden;
+      transform-style: preserve-3d;
+      will-change: transform, opacity;
+    }
+
+    .window-header {
+      height: 22px;
+      background: var(--warm-white);
+      border-bottom: 1px solid var(--light-grey);
+      display: flex;
+      align-items: center;
+      padding: 0 9px;
+      gap: 5px;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .dot-red { background: #D87A74; border: 0.5px solid rgba(17, 17, 17, 0.08); }
+    .dot-yellow { background: #E3B959; border: 0.5px solid rgba(17, 17, 17, 0.08); }
+    .dot-green { background: #7EB384; border: 0.5px solid rgba(17, 17, 17, 0.08); }
+
+    .code-body {
+      padding: 9px 11px 11px 9px;
+      font-family: var(--font-mono);
+      font-size: clamp(8px, 2.05vw, 10px);
+      line-height: 1.62;
+      color: var(--black);
+      position: relative;
+    }
+
+    .code-line {
+      display: flex;
+      align-items: center;
+      white-space: pre;
+      min-height: 1.62em;
+    }
+
+    .line-num {
+      width: 16px;
+      color: var(--mid-grey);
+      font-size: 0.88em;
+      text-align: right;
+      margin-right: 9px;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    .line-content {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    .kw {
+      color: var(--charcoal);
+      font-weight: 600;
+    }
+
+    .dir {
+      color: var(--black);
+      background: var(--warm-white);
+      border: 1px solid var(--light-grey);
+      border-radius: 2px;
+      padding: 0 3px;
+      font-weight: 600;
+    }
+
+    .tok-node, .tok-arrow, .tok-ref {
+      display: inline-block;
+      border-radius: 3px;
+      padding: 0 2px;
+      margin: 0 -1px;
+      transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .tok-node {
+      color: var(--black);
+      font-weight: 600;
+    }
+
+    .tok-arrow {
+      color: var(--charcoal);
+      font-weight: 500;
+    }
+
+    .tok-label {
+      color: var(--charcoal);
+      background: var(--warm-white);
+      border-radius: 2px;
+      padding: 0 2px;
+      font-size: 0.92em;
+    }
+
+    .tok-active {
+      background-color: var(--yellow-soft);
+      box-shadow: 0 0 0 1px var(--yellow);
+      color: var(--black);
+    }
+
+    .cursor {
+      display: inline-block;
+      width: 1.5px;
+      height: 1.15em;
+      background-color: var(--yellow);
+      box-shadow: 0 0 0 0.5px var(--black);
+      vertical-align: middle;
+      margin-left: 1px;
+    }
+
+    /* SVG Typography */
+    .node-title {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      fill: var(--black);
+      dominant-baseline: central;
+      text-anchor: middle;
+    }
+
+    .node-id-badge {
+      font-family: var(--font-mono);
+      font-size: 7px;
+      font-weight: 600;
+      fill: var(--mid-grey);
+      dominant-baseline: central;
+      text-anchor: middle;
+    }
+
+    .branch-label {
+      font-family: var(--font-mono);
+      font-size: 7.5px;
+      font-weight: 600;
+      fill: var(--charcoal);
+      dominant-baseline: central;
+      text-anchor: middle;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-wrapper" id="stage">
+    <!-- Background & 3D Flowchart SVG Layer -->
+    <svg class="scene-svg" viewBox="0 0 480 320" xmlns="http://www.w3.org/2000/svg" aria-label="Mermaid code transforming into a 3D flowchart">
+      <defs>
+        <!-- Subtle warm ambient glow for active yellow moments -->
+        <radialGradient id="ambientYellow" cx="50%" cy="52%" r="46%">
+          <stop offset="0%" stop-color="#F5C542" stop-opacity="0.11" />
+          <stop offset="65%" stop-color="#F8F8F6" stop-opacity="0.4" />
+          <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+        </radialGradient>
+
+        <!-- Soft architectural shadow filter for 3D components -->
+        <filter id="nodeShadow" x="-35%" y="-35%" width="170%" height="185%">
+          <feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#111111" flood-opacity="0.08" />
+          <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#111111" flood-opacity="0.06" />
+        </filter>
+
+        <!-- Elevated shadow during floating 3D stage -->
+        <filter id="floatShadow" x="-45%" y="-45%" width="190%" height="200%">
+          <feDropShadow dx="0" dy="12" stdDeviation="8" flood-color="#111111" flood-opacity="0.11" />
+          <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#111111" flood-opacity="0.07" />
+        </filter>
+      </defs>
+
+      <!-- Subtle Architectural Stage Backdrop -->
+      <g id="backdropLayer">
+        <ellipse cx="240" cy="164" rx="210" ry="135" fill="url(#ambientYellow)" id="ambientGlow" />
+        <!-- Restrained technical registration grid & corner ticks -->
+        <g id="technicalGrid" opacity="0.55">
+          <rect x="34" y="18" width="412" height="284" rx="10" fill="none" stroke="#E8E8E5" stroke-width="0.75" stroke-dasharray="3 3" />
+          <!-- Subtle horizontal and vertical center hairlines -->
+          <line x1="240" y1="24" x2="240" y2="296" stroke="#F8F8F6" stroke-width="1" />
+          <line x1="44" y1="160" x2="436" y2="160" stroke="#F8F8F6" stroke-width="1" />
+          <!-- Corner alignment markers -->
+          <path d="M 34 26 L 34 18 L 42 18" fill="none" stroke="#A3A3A3" stroke-width="1" />
+          <path d="M 438 18 L 446 18 L 446 26" fill="none" stroke="#A3A3A3" stroke-width="1" />
+          <path d="M 34 294 L 34 302 L 42 302" fill="none" stroke="#A3A3A3" stroke-width="1" />
+          <path d="M 438 302 L 446 302 L 446 294" fill="none" stroke="#A3A3A3" stroke-width="1" />
+        </g>
+      </g>
+
+      <!-- Stage 2 Floating Connector Segments (2.2s - 5.8s) -->
+      <g id="floatingConnectorsLayer"></g>
+
+      <!-- Stage 3 Assembled Flowchart Connectors Layer -->
+      <g id="assembledConnectorsLayer">
+        <!-- 1. A[Start] -> B[Process] -->
+        <g id="conn-AB">
+          <path id="path-AB-base" d="M 240 62 L 240 94" fill="none" stroke="#292929" stroke-width="1.5" stroke-linecap="round" />
+          <path id="path-AB-active" d="M 240 62 L 240 94" fill="none" stroke="#F5C542" stroke-width="2.2" stroke-linecap="round" />
+          <polygon id="arrow-AB" points="240,95 236.5,89 243.5,89" fill="#111111" />
+        </g>
+
+        <!-- 2. B[Process] -> C{Decision?} -->
+        <g id="conn-BC">
+          <path id="path-BC-base" d="M 240 129 L 240 158" fill="none" stroke="#292929" stroke-width="1.5" stroke-linecap="round" />
+          <path id="path-BC-active" d="M 240 129 L 240 158" fill="none" stroke="#F5C542" stroke-width="2.2" stroke-linecap="round" />
+          <polygon id="arrow-BC" points="240,159 236.5,153 243.5,153" fill="#111111" />
+        </g>
+
+        <!-- 3. C{Decision?} ->|Yes| D[Success] -->
+        <g id="conn-CD">
+          <path id="path-CD-base" d="M 186 188 L 138 188 Q 130 188 130 196 L 130 247" fill="none" stroke="#292929" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path id="path-CD-active" d="M 186 188 L 138 188 Q 130 188 130 196 L 130 247" fill="none" stroke="#F5C542" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          <polygon id="arrow-CD" points="130,248 126.5,242 133.5,242" fill="#111111" />
+          <!-- Yes Pill -->
+          <g id="pill-yes" transform="translate(156, 188)">
+            <rect x="-13" y="-7" width="26" height="14" rx="3.5" fill="#FFFFFF" stroke="#292929" stroke-width="1" />
+            <text x="0" y="0.5" class="branch-label">Yes</text>
+          </g>
+        </g>
+
+        <!-- 4. C{Decision?} ->|No| E[Retry] -->
+        <g id="conn-CE">
+          <path id="path-CE-base" d="M 294 188 L 342 188 Q 350 188 350 196 L 350 247" fill="none" stroke="#292929" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path id="path-CE-active" d="M 294 188 L 342 188 Q 350 188 350 196 L 350 247" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          <polygon id="arrow-CE" points="350,248 346.5,242 353.5,242" fill="#111111" />
+          <!-- No Pill -->
+          <g id="pill-no" transform="translate(324, 188)">
+            <rect x="-11" y="-7" width="22" height="14" rx="3.5" fill="#F8F8F6" stroke="#292929" stroke-width="1" />
+            <text x="0" y="0.5" class="branch-label">No</text>
+          </g>
+        </g>
+
+        <!-- 5. E[Retry] -> B[Process] Return Loop -->
+        <g id="conn-EB">
+          <path id="path-EB-base" d="M 398 265 L 414 265 Q 422 265 422 257 L 422 120 Q 422 112 414 112 L 296 112" fill="none" stroke="#292929" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+          <path id="path-EB-active" d="M 398 265 L 414 265 Q 422 265 422 257 L 422 120 Q 422 112 414 112 L 296 112" fill="none" stroke="#F5C542" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+          <polygon id="arrow-EB" points="295,112 301,108.5 301,115.5" fill="#111111" />
+        </g>
+      </g>
+
+      <!-- 3D Flowchart Nodes Layer (Rendered programmatically with variable 3D extrusion & bevels) -->
+      <g id="nodesLayer"></g>
+    </svg>
+
+    <!-- Stage 1 Code Editor Window Overlay -->
+    <div class="editor-perspective">
+      <div class="code-window" id="codeWindow">
+        <div class="window-header">
+          <span class="dot dot-red"></span>
+          <span class="dot dot-yellow"></span>
+          <span class="dot dot-green"></span>
+        </div>
+        <div class="code-body" id="codeBody">
+          <!-- Line 1 -->
+          <div class="code-line">
+            <span class="line-num">1</span>
+            <span class="line-content" id="line-0"><span class="kw">flowchart</span> <span class="dir">TD</span></span>
+          </div>
+          <!-- Line 2 -->
+          <div class="code-line">
+            <span class="line-num">2</span>
+            <span class="line-content" id="line-1"><span class="tok-node" id="tok-A">A[Start]</span> <span class="tok-arrow" id="tok-arr1">--&gt;</span> <span class="tok-node" id="tok-B">B[Process]</span></span>
+          </div>
+          <!-- Line 3 -->
+          <div class="code-line">
+            <span class="line-num">3</span>
+            <span class="line-content" id="line-2"><span class="tok-ref">B</span> <span class="tok-arrow" id="tok-arr2">--&gt;</span> <span class="tok-node" id="tok-C">C{Decision?}</span></span>
+          </div>
+          <!-- Line 4 -->
+          <div class="code-line">
+            <span class="line-num">4</span>
+            <span class="line-content" id="line-3"><span class="tok-ref">C</span> <span class="tok-arrow" id="tok-arr3">--&gt;|<span class="tok-label">Yes</span>|</span> <span class="tok-node" id="tok-D">D[Success]</span></span>
+          </div>
+          <!-- Line 5 -->
+          <div class="code-line">
+            <span class="line-num">5</span>
+            <span class="line-content" id="line-4"><span class="tok-ref">C</span> <span class="tok-arrow" id="tok-arr4">--&gt;|<span class="tok-label">No</span>|</span> <span class="tok-node" id="tok-E">E[Retry]</span></span>
+          </div>
+          <!-- Line 6 -->
+          <div class="code-line">
+            <span class="line-num">6</span>
+            <span class="line-content" id="line-5"><span class="tok-ref">E</span> <span class="tok-arrow" id="tok-arr5">--&gt;</span> <span class="tok-ref">B</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const CYCLE_DURATION = 9.0; // Strict 9.000-second cycle
+      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      // Mathematical easing helpers
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+      const norm = (t, start, end) => clamp((t - start) / (end - start), 0, 1);
+      const lerp = (a, b, p) => a + (b - a) * p;
+
+      // Smooth cubic-bezier style easings
+      const easeInOutCubic = (x) =>
+        x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+
+      const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+
+      const easeOutQuart = (x) => 1 - Math.pow(1 - x, 4);
+
+      // Restrained spring settling without excessive bounce
+      const easeOutBackSubtle = (x) => {
+        const c1 = 1.15;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      };
+
+      // DOM Elements
+      const codeWindow = document.getElementById('codeWindow');
+      const lineElements = [
+        document.getElementById('line-0'),
+        document.getElementById('line-1'),
+        document.getElementById('line-2'),
+        document.getElementById('line-3'),
+        document.getElementById('line-4'),
+        document.getElementById('line-5')
+      ];
+
+      const tokenNodes = {
+        A: document.getElementById('tok-A'),
+        B: document.getElementById('tok-B'),
+        C: document.getElementById('tok-C'),
+        D: document.getElementById('tok-D'),
+        E: document.getElementById('tok-E')
+      };
+
+      const tokenArrows = [
+        document.getElementById('tok-arr1'),
+        document.getElementById('tok-arr2'),
+        document.getElementById('tok-arr3'),
+        document.getElementById('tok-arr4'),
+        document.getElementById('tok-arr5')
+      ];
+
+      // Create shared typing cursor
+      const cursorEl = document.createElement('span');
+      cursorEl.className = 'cursor';
+
+      // Line typing schedules within 0 - 1.85s
+      const lineSchedule = [
+        { start: 0.08, end: 0.34, chars: 12 },
+        { start: 0.36, end: 0.70, chars: 23 },
+        { start: 0.72, end: 1.04, chars: 17 },
+        { start: 1.06, end: 1.38, chars: 21 },
+        { start: 1.40, end: 1.66, chars: 18 },
+        { start: 1.68, end: 1.88, chars: 7 }
+      ];
+
+      // 3D Node Definitions:
+      // codePos: exact origin in 480x320 space where the syntax token sits inside the code window
+      // floatPos: poised 3D floating position in Stage 2 (3-5s)
+      // finalPos: assembled flowchart coordinate in Stage 3 (5-8s)
+      const nodeSpecs = [
+        {
+          id: 'A',
+          label: 'START',
+          type: 'rect',
+          w: 92,
+          h: 28,
+          rx: 6,
+          codePos: { x: 172, y: 129 },
+          floatPos: { x: 150, y: 66, rot: -4.5, tiltX: 0.88, skewX: -4, depth: 6.5 },
+          finalPos: { x: 240, y: 46, rot: 0, tiltX: 1, skewX: 0, depth: 3.2 },
+          emergeStart: 2.05,
+          emergeEnd: 3.15,
+          assembleStart: 5.00,
+          assembleEnd: 5.75
+        },
+        {
+          id: 'B',
+          label: 'PROCESS',
+          type: 'rect',
+          w: 104,
+          h: 30,
+          rx: 5,
+          codePos: { x: 274, y: 129 },
+          floatPos: { x: 318, y: 84, rot: 4.0, tiltX: 0.88, skewX: 3.5, depth: 6.5 },
+          finalPos: { x: 240, y: 112, rot: 0, tiltX: 1, skewX: 0, depth: 3.2 },
+          emergeStart: 2.15,
+          emergeEnd: 3.25,
+          assembleStart: 5.20,
+          assembleEnd: 5.95
+        },
+        {
+          id: 'C',
+          label: 'DECISION?',
+          type: 'diamond',
+          w: 112,
+          h: 54,
+          rx: 0,
+          codePos: { x: 248, y: 147 },
+          floatPos: { x: 236, y: 166, rot: -3.2, tiltX: 0.86, skewX: -3, depth: 7.0 },
+          finalPos: { x: 240, y: 188, rot: 0, tiltX: 1, skewX: 0, depth: 3.6 },
+          emergeStart: 2.26,
+          emergeEnd: 3.38,
+          assembleStart: 5.42,
+          assembleEnd: 6.20
+        },
+        {
+          id: 'D',
+          label: 'SUCCESS',
+          type: 'rect',
+          w: 96,
+          h: 30,
+          rx: 5,
+          codePos: { x: 266, y: 165 },
+          floatPos: { x: 118, y: 236, rot: 4.5, tiltX: 0.88, skewX: 3.5, depth: 6.5 },
+          finalPos: { x: 130, y: 265, rot: 0, tiltX: 1, skewX: 0, depth: 3.2 },
+          emergeStart: 2.38,
+          emergeEnd: 3.50,
+          assembleStart: 5.65,
+          assembleEnd: 6.45
+        },
+        {
+          id: 'E',
+          label: 'RETRY',
+          type: 'rect',
+          w: 92,
+          h: 30,
+          rx: 5,
+          codePos: { x: 256, y: 183 },
+          floatPos: { x: 352, y: 228, rot: -4.2, tiltX: 0.88, skewX: -3.5, depth: 6.5 },
+          finalPos: { x: 350, y: 265, rot: 0, tiltX: 1, skewX: 0, depth: 3.2 },
+          emergeStart: 2.48,
+          emergeEnd: 3.60,
+          assembleStart: 5.78,
+          assembleEnd: 6.58
+        }
+      ];
+
+      // Build 3D SVG Elements for each Node
+      const nodesLayer = document.getElementById('nodesLayer');
+      const nodeDOM = {};
+
+      nodeSpecs.forEach((spec) => {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('filter', 'url(#nodeShadow)');
+
+        // 1. Extruded 3D Side/Bottom Bevel Group
+        const extrudeGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        const sideWall = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const bottomWall = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        extrudeGroup.appendChild(sideWall);
+        extrudeGroup.appendChild(bottomWall);
+
+        // 2. Top Surface Face
+        let topFace;
+        let innerHighlight;
+        if (spec.type === 'rect') {
+          topFace = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          topFace.setAttribute('x', -spec.w / 2);
+          topFace.setAttribute('y', -spec.h / 2);
+          topFace.setAttribute('width', spec.w);
+          topFace.setAttribute('height', spec.h);
+          topFace.setAttribute('rx', spec.rx);
+
+          innerHighlight = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          innerHighlight.setAttribute('x', -spec.w / 2 + 2);
+          innerHighlight.setAttribute('y', -spec.h / 2 + 2);
+          innerHighlight.setAttribute('width', spec.w - 4);
+          innerHighlight.setAttribute('height', spec.h - 4);
+          innerHighlight.setAttribute('rx', Math.max(2, spec.rx - 1.5));
+          innerHighlight.setAttribute('fill', 'none');
+        } else {
+          topFace = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+          const hw = spec.w / 2;
+          const hh = spec.h / 2;
+          topFace.setAttribute('points', `0,${-hh} ${hw},0 0,${hh} ${-hw},0`);
+
+          innerHighlight = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+          const ihw = hw - 4.5;
+          const ihh = hh - 2.5;
+          innerHighlight.setAttribute('points', `0,${-ihh} ${ihw},0 0,${ihh} ${-ihw},0`);
+          innerHighlight.setAttribute('fill', 'none');
+        }
+
+        // 3. Yellow accent bar/dot on node face
+        const accentIndicator = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        if (spec.type === 'rect') {
+          accentIndicator.setAttribute('cx', -spec.w / 2 + 10);
+          accentIndicator.setAttribute('cy', 0);
+          accentIndicator.setAttribute('r', 2.4);
+        } else {
+          accentIndicator.setAttribute('cx', 0);
+          accentIndicator.setAttribute('cy', -spec.h / 2 + 8);
+          accentIndicator.setAttribute('r', 2.2);
+        }
+
+        // 4. Node Label
+        const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('class', 'node-title');
+        label.setAttribute('x', spec.type === 'rect' ? 4 : 0);
+        label.setAttribute('y', 0.5);
+        label.textContent = spec.label;
+
+        // 5. Connection Port Dots (top/bottom/sides)
+        const portGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        const createPort = (px, py) => {
+          const p = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          p.setAttribute('cx', px);
+          p.setAttribute('cy', py);
+          p.setAttribute('r', 2);
+          p.setAttribute('fill', '#FFFFFF');
+          p.setAttribute('stroke', '#111111');
+          p.setAttribute('stroke-width', '1.2');
+          return p;
+        };
+
+        if (spec.id === 'A') {
+          portGroup.appendChild(createPort(0, spec.h / 2));
+        } else if (spec.id === 'B') {
+          portGroup.appendChild(createPort(0, -spec.h / 2));
+          portGroup.appendChild(createPort(0, spec.h / 2));
+          portGroup.appendChild(createPort(spec.w / 2, 0));
+        } else if (spec.id === 'C') {
+          portGroup.appendChild(createPort(0, -spec.h / 2));
+          portGroup.appendChild(createPort(-spec.w / 2, 0));
+          portGroup.appendChild(createPort(spec.w / 2, 0));
+        } else if (spec.id === 'D') {
+          portGroup.appendChild(createPort(0, -spec.h / 2));
+        } else if (spec.id === 'E') {
+          portGroup.appendChild(createPort(0, -spec.h / 2));
+          portGroup.appendChild(createPort(spec.w / 2, 0));
+        }
+
+        g.appendChild(extrudeGroup);
+        g.appendChild(topFace);
+        g.appendChild(innerHighlight);
+        g.appendChild(accentIndicator);
+        g.appendChild(label);
+        g.appendChild(portGroup);
+        nodesLayer.appendChild(g);
+
+        nodeDOM[spec.id] = {
+          g,
+          sideWall,
+          bottomWall,
+          topFace,
+          innerHighlight,
+          accentIndicator,
+          label,
+          portGroup
+        };
+      });
+
+      // Build Floating Connector Segments for Stage 2 (emerging from `-->` syntax tokens)
+      const floatingConnectorsLayer = document.getElementById('floatingConnectorsLayer');
+      const floatConnectorSpecs = [
+        {
+          id: 'fc1',
+          codeOrigin: { x: 218, y: 129 },
+          floatCenter: { x: 234, y: 74, angle: 9, len: 36 },
+          targetCenter: { x: 240, y: 78, angle: 90, len: 30 },
+          active: true
+        },
+        {
+          id: 'fc2',
+          codeOrigin: { x: 196, y: 147 },
+          floatCenter: { x: 280, y: 126, angle: 128, len: 36 },
+          targetCenter: { x: 240, y: 144, angle: 90, len: 28 },
+          active: true
+        },
+        {
+          id: 'fc3',
+          codeOrigin: { x: 204, y: 165 },
+          floatCenter: { x: 168, y: 202, angle: 140, len: 40 },
+          targetCenter: { x: 158, y: 204, angle: 145, len: 36 },
+          active: true
+        },
+        {
+          id: 'fc4',
+          codeOrigin: { x: 202, y: 183 },
+          floatCenter: { x: 304, y: 198, angle: 38, len: 40 },
+          targetCenter: { x: 322, y: 204, angle: 35, len: 36 },
+          active: false
+        },
+        {
+          id: 'fc5',
+          codeOrigin: { x: 192, y: 201 },
+          floatCenter: { x: 388, y: 164, angle: -82, len: 44 },
+          targetCenter: { x: 416, y: 186, angle: -90, len: 48 },
+          active: false
+        }
+      ];
+
+      const floatConnDOM = floatConnectorSpecs.map((fc) => {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        // 3D depth shadow line
+        const depthLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        depthLine.setAttribute('stroke', '#E8E8E5');
+        depthLine.setAttribute('stroke-width', '2.5');
+        depthLine.setAttribute('stroke-linecap', 'round');
+
+        // Main connector body
+        const mainLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        mainLine.setAttribute('stroke', fc.active ? '#F5C542' : '#292929');
+        mainLine.setAttribute('stroke-width', fc.active ? '2' : '1.5');
+        mainLine.setAttribute('stroke-linecap', 'round');
+
+        // Arrowhead tip
+        const head = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+        head.setAttribute('fill', fc.active ? '#F5C542' : '#111111');
+        head.setAttribute('stroke', '#111111');
+        head.setAttribute('stroke-width', '0.6');
+
+        // Origin node dot
+        const tailDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        tailDot.setAttribute('r', '2');
+        tailDot.setAttribute('fill', '#FFFFFF');
+        tailDot.setAttribute('stroke', '#111111');
+        tailDot.setAttribute('stroke-width', '1.1');
+
+        g.appendChild(depthLine);
+        g.appendChild(mainLine);
+        g.appendChild(head);
+        g.appendChild(tailDot);
+        floatingConnectorsLayer.appendChild(g);
+
+        return { g, depthLine, mainLine, head, tailDot, spec: fc };
+      });
+
+      // Prepare Assembled SVG Path lengths for smooth stroke-dashoffset drawing
+      const assembledConnections = [
+        {
+          id: 'AB',
+          base: document.getElementById('path-AB-base'),
+          active: document.getElementById('path-AB-active'),
+          arrow: document.getElementById('arrow-AB'),
+          drawStart: 5.55,
+          drawEnd: 6.10,
+          activeStart: 7.45,
+          activeEnd: 7.80
+        },
+        {
+          id: 'BC',
+          base: document.getElementById('path-BC-base'),
+          active: document.getElementById('path-BC-active'),
+          arrow: document.getElementById('arrow-BC'),
+          drawStart: 5.85,
+          drawEnd: 6.40,
+          activeStart: 7.60,
+          activeEnd: 7.95
+        },
+        {
+          id: 'CD',
+          base: document.getElementById('path-CD-base'),
+          active: document.getElementById('path-CD-active'),
+          arrow: document.getElementById('arrow-CD'),
+          pill: document.getElementById('pill-yes'),
+          drawStart: 6.15,
+          drawEnd: 6.95,
+          activeStart: 7.75,
+          activeEnd: 8.15
+        },
+        {
+          id: 'CE',
+          base: document.getElementById('path-CE-base'),
+          active: document.getElementById('path-CE-active'),
+          arrow: document.getElementById('arrow-CE'),
+          pill: document.getElementById('pill-no'),
+          drawStart: 6.30,
+          drawEnd: 7.10,
+          activeStart: 6.80,
+          activeEnd: 7.40
+        },
+        {
+          id: 'EB',
+          base: document.getElementById('path-EB-base'),
+          active: document.getElementById('path-EB-active'),
+          arrow: document.getElementById('arrow-EB'),
+          drawStart: 6.65,
+          drawEnd: 7.85,
+          activeStart: 7.15,
+          activeEnd: 7.90
+        }
+      ];
+
+      assembledConnections.forEach((conn) => {
+        const len = conn.base.getTotalLength();
+        conn.len = len;
+        conn.base.style.strokeDasharray = `${len}`;
+        conn.active.style.strokeDasharray = `${len}`;
+      });
+
+      // Helper to update 3D extrusion geometry of a node dynamically
+      function updateNode3DGeometry(spec, dom, dx, dy, isHighlighted, isActiveYellow) {
+        if (spec.type === 'rect') {
+          const hw = spec.w / 2;
+          const hh = spec.h / 2;
+          const r = spec.rx - 1;
+          // Extruded 3D side/bottom silhouette
+          const dBottom = [
+            `M ${-hw + r} ${hh}`,
+            `L ${hw - r} ${hh}`,
+            `Q ${hw} ${hh} ${hw} ${hh - r}`,
+            `L ${hw + dx} ${hh - r + dy}`,
+            `Q ${hw + dx} ${hh + dy} ${hw - r + dx} ${hh + dy}`,
+            `L ${-hw + r + dx} ${hh + dy}`,
+            `Q ${-hw + dx} ${hh + dy} ${-hw + dx} ${hh - r + dy}`,
+            `L ${-hw} ${hh - r}`,
+            `Q ${-hw} ${hh} ${-hw + r} ${hh}`,
+            'Z'
+          ].join(' ');
+
+          const dRight = [
+            `M ${hw} ${-hh + r}`,
+            `L ${hw + dx} ${-hh + r + dy}`,
+            `L ${hw + dx} ${hh - r + dy}`,
+            `L ${hw} ${hh - r}`,
+            'Z'
+          ].join(' ');
+
+          dom.bottomWall.setAttribute('d', dBottom);
+          dom.sideWall.setAttribute('d', dRight);
+        } else {
+          // Diamond 3D bevel walls (bottom-left and bottom-right facets)
+          const hw = spec.w / 2;
+          const hh = spec.h / 2;
+
+          // Left-bottom bevel
+          const dLeft = [
+            `M ${-hw} 0`,
+            `L 0 ${hh}`,
+            `L ${dx} ${hh + dy}`,
+            `L ${-hw + dx} ${dy}`,
+            'Z'
+          ].join(' ');
+
+          // Right-bottom bevel
+          const dRight = [
+            `M 0 ${hh}`,
+            `L ${hw} 0`,
+            `L ${hw + dx} ${dy}`,
+            `L ${dx} ${hh + dy}`,
+            'Z'
+          ].join(' ');
+
+          dom.bottomWall.setAttribute('d', dLeft);
+          dom.sideWall.setAttribute('d', dRight);
+        }
+
+        // Apply strict brand colors (#FFFFFF, #F5C542, #111111, #292929, #E8E8E5)
+        dom.bottomWall.setAttribute('fill', isActiveYellow ? '#F5C542' : '#E8E8E5');
+        dom.bottomWall.setAttribute('stroke', '#111111');
+        dom.bottomWall.setAttribute('stroke-width', '1');
+        dom.bottomWall.setAttribute('stroke-linejoin', 'round');
+
+        dom.sideWall.setAttribute('fill', isActiveYellow ? '#E5B535' : '#292929');
+        dom.sideWall.setAttribute('stroke', '#111111');
+        dom.sideWall.setAttribute('stroke-width', '1');
+        dom.sideWall.setAttribute('stroke-linejoin', 'round');
+
+        dom.topFace.setAttribute('fill', isHighlighted ? '#FFFFFF' : '#F8F8F6');
+        dom.topFace.setAttribute('stroke', '#111111');
+        dom.topFace.setAttribute('stroke-width', isActiveYellow ? '1.5' : '1.2');
+
+        dom.innerHighlight.setAttribute(
+          'stroke',
+          isActiveYellow ? '#F5C542' : 'rgba(232, 232, 229, 0.7)'
+        );
+        dom.innerHighlight.setAttribute('stroke-width', isActiveYellow ? '1.3' : '0.8');
+
+        dom.accentIndicator.setAttribute('fill', isActiveYellow ? '#F5C542' : '#E8E8E5');
+        dom.accentIndicator.setAttribute('stroke', '#111111');
+        dom.accentIndicator.setAttribute('stroke-width', '0.8');
+      }
+
+      // Main deterministic render function for any time t in [0, 9.0)
+      function renderAtTime(t) {
+        // =========================================================================
+        // 1. STAGE ONE: CODE WINDOW & PROGRESSIVE TYPING (0.0s - 2.9s, reset 8.65-9s)
+        // =========================================================================
+        let winOpacity = 1;
+        let winScale = 1;
+        let winRotateX = 0;
+        let winRotateY = 0;
+        let winTranslateY = 0;
+
+        if (t < 0.18) {
+          // Smooth arrival from cycle wrap
+          const p = easeOutCubic(norm(t, 0, 0.18));
+          winOpacity = lerp(0.85, 1, p);
+          winScale = lerp(0.97, 1, p);
+        } else if (t >= 2.0 && t < 3.05) {
+          // Code editor tilts into 3D perspective and recedes as components lift out
+          const p = easeInOutCubic(norm(t, 2.0, 2.95));
+          winOpacity = 1 - easeInOutCubic(norm(t, 2.18, 2.92));
+          winScale = lerp(1, 0.90, p);
+          winRotateX = lerp(0, 26, p);
+          winRotateY = lerp(0, -6, p);
+          winTranslateY = lerp(0, 12, p);
+        } else if (t >= 3.05 && t < 8.62) {
+          winOpacity = 0;
+          winScale = 0.90;
+        } else if (t >= 8.62) {
+          // Smooth cycle transition back into initial code state
+          const p = easeInOutCubic(norm(t, 8.62, 9.0));
+          winOpacity = lerp(0, 0.85, p);
+          winScale = lerp(0.92, 0.97, p);
+          winRotateX = lerp(14, 0, p);
+        }
+
+        codeWindow.style.opacity = winOpacity.toFixed(3);
+        codeWindow.style.transform = `translateY(${winTranslateY.toFixed(2)}px) rotateX(${winRotateX.toFixed(2)}deg) rotateY(${winRotateY.toFixed(2)}deg) scale(${winScale.toFixed(3)})`;
+
+        // Progressive line reveal & cursor placement
+        let activeCursorLine = -1;
+        lineSchedule.forEach((sched, idx) => {
+          const lineEl = lineElements[idx];
+          if (t >= 8.62) {
+            // Prepare clean empty editor during wrap-around
+            lineEl.style.maxWidth = '0ch';
+            lineEl.style.opacity = '0';
+          } else if (t < sched.start) {
+            lineEl.style.maxWidth = '0ch';
+            lineEl.style.opacity = '0';
+          } else if (t >= sched.start && t <= sched.end) {
+            const p = easeOutCubic(norm(t, sched.start, sched.end));
+            const ch = Math.ceil(p * sched.chars);
+            lineEl.style.maxWidth = `${ch}ch`;
+            lineEl.style.opacity = '1';
+            activeCursorLine = idx;
+          } else {
+            lineEl.style.maxWidth = '32ch';
+            lineEl.style.opacity = '1';
+            if (idx === lineSchedule.length - 1 && t < 2.25) {
+              activeCursorLine = idx;
+            }
+          }
+        });
+
+        if (activeCursorLine >= 0 && winOpacity > 0.1) {
+          const targetLine = lineElements[activeCursorLine];
+          if (cursorEl.parentNode !== targetLine) {
+            targetLine.appendChild(cursorEl);
+          }
+          // Natural cursor blink
+          const blink = Math.sin(t * 16) > -0.2 ? 1 : 0.15;
+          cursorEl.style.opacity = blink.toString();
+        } else if (cursorEl.parentNode) {
+          cursorEl.style.opacity = '0';
+        }
+
+        // Syntax token highlight & extraction lift (1.75s - 2.75s)
+        Object.keys(tokenNodes).forEach((key, idx) => {
+          const tokEl = tokenNodes[key];
+          const spec = nodeSpecs[idx];
+          const highlightStart = spec.emergeStart - 0.32;
+          const isHighlighted = t >= highlightStart && t < spec.emergeStart + 0.45;
+          tokEl.classList.toggle('tok-active', isHighlighted);
+
+          // As the 3D node emerges from this token, lift and fade the syntax token
+          if (t >= spec.emergeStart && t < 3.0) {
+            const liftP = easeOutCubic(norm(t, spec.emergeStart, spec.emergeStart + 0.38));
+            tokEl.style.transform = `translateY(${(-liftP * 6).toFixed(1)}px) scale(${(1 + liftP * 0.08).toFixed(2)})`;
+            tokEl.style.opacity = (1 - liftP * 0.85).toFixed(2);
+          } else {
+            tokEl.style.transform = 'none';
+            tokEl.style.opacity = '1';
+          }
+        });
+
+        tokenArrows.forEach((arrEl, idx) => {
+          const highlightStart = 1.85 + idx * 0.08;
+          const isHigh = t >= highlightStart && t < 2.75;
+          arrEl.classList.toggle('tok-active', isHigh);
+        });
+
+        // =========================================================================
+        // 2. STAGE TWO & THREE: 3D NODES EMERGENCE, FLOATING & ASSEMBLY (2.0s - 9.0s)
+        // =========================================================================
+        nodeSpecs.forEach((spec, idx) => {
+          const dom = nodeDOM[spec.id];
+
+          if (t < spec.emergeStart) {
+            dom.g.setAttribute('opacity', '0');
+            return;
+          }
+
+          let x = spec.codePos.x;
+          let y = spec.codePos.y;
+          let scale = 0.45;
+          let rot = 0;
+          let tiltX = 1;
+          let skewX = 0;
+          let depth = 1.5;
+          let opacity = 0;
+          let isElevated = false;
+
+          if (t >= spec.emergeStart && t < 5.0) {
+            // Stage 2: Emerge from code token position into floating 3D formation
+            const emergeP = easeOutBackSubtle(norm(t, spec.emergeStart, spec.emergeEnd));
+            opacity = easeOutCubic(norm(t, spec.emergeStart, spec.emergeStart + 0.28));
+
+            // Gentle coordinated 3D hover drift during 3.0s - 5.0s
+            const floatPhase = (t - spec.emergeStart) * 2.4 + idx * 1.1;
+            const hoverX = Math.sin(floatPhase) * 3.2 * emergeP;
+            const hoverY = Math.cos(floatPhase * 1.15) * 3.8 * emergeP;
+            const hoverRot = Math.sin(floatPhase * 0.9) * 1.4 * emergeP;
+
+            x = lerp(spec.codePos.x, spec.floatPos.x, emergeP) + hoverX;
+            y = lerp(spec.codePos.y, spec.floatPos.y, emergeP) + hoverY;
+            scale = lerp(0.42, 1.0, emergeP);
+            rot = lerp(0, spec.floatPos.rot, emergeP) + hoverRot;
+            tiltX = lerp(0.95, spec.floatPos.tiltX, emergeP);
+            skewX = lerp(0, spec.floatPos.skewX, emergeP);
+            depth = lerp(1.5, spec.floatPos.depth, emergeP);
+            isElevated = true;
+          } else if (t >= 5.0 && t < 8.62) {
+            // Stage 3: Assemble from floating 3D position into final flowchart structure
+            opacity = 1;
+            const pRaw = norm(t, spec.assembleStart, spec.assembleEnd);
+            const p = easeInOutCubic(pRaw);
+            const settleBump = Math.sin(pRaw * Math.PI) * 0.035;
+
+            // Keep residual float prior to node's individual assembleStart
+            const preFloatPhase = (Math.min(t, spec.assembleStart) - spec.emergeStart) * 2.4 + idx * 1.1;
+            const startX = spec.floatPos.x + Math.sin(preFloatPhase) * 3.2 * (1 - p);
+            const startY = spec.floatPos.y + Math.cos(preFloatPhase * 1.15) * 3.8 * (1 - p);
+
+            x = lerp(startX, spec.finalPos.x, p);
+            y = lerp(startY, spec.finalPos.y, p);
+            scale = 1.0 + settleBump;
+            rot = lerp(spec.floatPos.rot, spec.finalPos.rot, p);
+            tiltX = lerp(spec.floatPos.tiltX, spec.finalPos.tiltX, p);
+            skewX = lerp(spec.floatPos.skewX, spec.finalPos.skewX, p);
+            depth = lerp(spec.floatPos.depth, spec.finalPos.depth, p);
+            isElevated = p < 0.7;
+          } else {
+            // Smooth cycle reset (8.62s - 9.0s): nodes converge gently toward center code plane
+            const resetP = easeInOutCubic(norm(t, 8.62, 8.98));
+            opacity = 1 - resetP;
+            x = lerp(spec.finalPos.x, spec.codePos.x, resetP * 0.65);
+            y = lerp(spec.finalPos.y, spec.codePos.y, resetP * 0.65);
+            scale = lerp(1.0, 0.72, resetP);
+            rot = 0;
+            tiltX = lerp(1.0, 0.92, resetP);
+            skewX = 0;
+            depth = lerp(spec.finalPos.depth, 1.2, resetP);
+          }
+
+          // Determine active yellow highlight state
+          // Highlight during initial emergence, when settling, and during final resting state on main path
+          const isEmergingHighlight = t >= spec.emergeStart && t < spec.emergeStart + 0.9;
+          const isSettlingHighlight = t >= spec.assembleEnd - 0.15 && t < spec.assembleEnd + 0.35;
+          const isFinalActiveNode =
+            (spec.id === 'D' && t >= 7.75 && t < 8.65) ||
+            (spec.id === 'C' && t >= 7.55 && t < 8.45) ||
+            (spec.id === 'A' && t >= 7.35 && t < 7.85);
+
+          const isActiveYellow = isEmergingHighlight || isSettlingHighlight || isFinalActiveNode;
+
+          // Calculate 3D bevel extrusion vector
+          const dx = depth * 0.78;
+          const dy = depth * 0.95;
+
+          updateNode3DGeometry(spec, dom, dx, dy, true, isActiveYellow);
+
+          dom.g.setAttribute('opacity', opacity.toFixed(3));
+          dom.g.setAttribute('filter', isElevated ? 'url(#floatShadow)' : 'url(#nodeShadow)');
+          dom.g.setAttribute(
+            'transform',
+            `translate(${x.toFixed(2)}, ${y.toFixed(2)}) rotate(${rot.toFixed(2)}) skewX(${skewX.toFixed(2)}) scale(${scale.toFixed(3)}, ${(scale * tiltX).toFixed(3)})`
+          );
+
+          // Show connection ports gracefully as nodes prepare to assemble
+          const portOpacity = clamp(norm(t, 4.4, 5.4) - norm(t, 8.62, 8.9), 0, 1);
+          dom.portGroup.setAttribute('opacity', portOpacity.toFixed(2));
+        });
+
+        // =========================================================================
+        // 3. FLOATING CONNECTOR SEGMENTS IN STAGE TWO (2.2s - 5.9s)
+        // =========================================================================
+        floatConnDOM.forEach((fcObj, i) => {
+          const fc = fcObj.spec;
+          const startT = 2.22 + i * 0.09;
+          const floatEndT = 3.45 + i * 0.08;
+          const dockStartT = 4.75 + i * 0.12;
+          const fadeOutStartT = 5.45 + i * 0.12;
+          const fadeOutEndT = 5.95 + i * 0.12;
+
+          if (t < startT || t >= fadeOutEndT) {
+            fcObj.g.setAttribute('opacity', '0');
+            return;
+          }
+
+          const appearP = easeOutCubic(norm(t, startT, startT + 0.35));
+          const fadeOutP = easeInOutCubic(norm(t, fadeOutStartT, fadeOutEndT));
+          const opacity = appearP * (1 - fadeOutP);
+
+          const toFloatP = easeOutCubic(norm(t, startT, floatEndT));
+          const toDockP = easeInOutCubic(norm(t, dockStartT, fadeOutEndT));
+
+          // Gentle floating drift
+          const drift = Math.sin(t * 2.6 + i * 1.3) * 3 * (1 - toDockP);
+
+          const cx = lerp(
+            lerp(fc.codeOrigin.x, fc.floatCenter.x, toFloatP),
+            fc.targetCenter.x,
+            toDockP
+          );
+          const cy =
+            lerp(
+              lerp(fc.codeOrigin.y, fc.floatCenter.y, toFloatP),
+              fc.targetCenter.y,
+              toDockP
+            ) + drift;
+
+          const angle = lerp(
+            lerp(0, fc.floatCenter.angle, toFloatP),
+            fc.targetCenter.angle,
+            toDockP
+          );
+          const segLen = lerp(14, lerp(fc.floatCenter.len, fc.targetCenter.len, toDockP), toFloatP);
+          const half = segLen / 2;
+
+          fcObj.depthLine.setAttribute('x1', (-half + 1.5).toFixed(1));
+          fcObj.depthLine.setAttribute('y1', '2.2');
+          fcObj.depthLine.setAttribute('x2', (half + 1.5).toFixed(1));
+          fcObj.depthLine.setAttribute('y2', '2.2');
+
+          fcObj.mainLine.setAttribute('x1', (-half).toFixed(1));
+          fcObj.mainLine.setAttribute('y1', '0');
+          fcObj.mainLine.setAttribute('x2', half.toFixed(1));
+          fcObj.mainLine.setAttribute('y2', '0');
+
+          fcObj.head.setAttribute(
+            'points',
+            `${half + 2},0 ${half - 4},-3 ${half - 4},3`
+          );
+          fcObj.tailDot.setAttribute('cx', (-half).toFixed(1));
+          fcObj.tailDot.setAttribute('cy', '0');
+
+          fcObj.g.setAttribute('opacity', opacity.toFixed(3));
+          fcObj.g.setAttribute(
+            'transform',
+            `translate(${cx.toFixed(2)}, ${cy.toFixed(2)}) rotate(${angle.toFixed(2)})`
+          );
+        });
+
+        // =========================================================================
+        // 4. STAGE THREE: ASSEMBLED FLOWCHART CONNECTIONS & FINAL REST (5.5s - 9.0s)
+        // =========================================================================
+        const globalFadeOut = norm(t, 8.62, 8.95);
+
+        assembledConnections.forEach((conn) => {
+          if (t < conn.drawStart || globalFadeOut >= 1) {
+            conn.base.style.opacity = '0';
+            conn.active.style.opacity = '0';
+            conn.arrow.setAttribute('opacity', '0');
+            if (conn.pill) conn.pill.setAttribute('opacity', '0');
+            return;
+          }
+
+          const drawP = easeInOutCubic(norm(t, conn.drawStart, conn.drawEnd));
+          const offset = conn.len * (1 - drawP);
+          conn.base.style.strokeDashoffset = offset.toFixed(2);
+          conn.base.style.opacity = (1 - globalFadeOut).toFixed(3);
+
+          // Arrowhead appears as path nears completion
+          const arrowP = easeOutCubic(norm(t, conn.drawEnd - 0.18, conn.drawEnd + 0.05));
+          conn.arrow.setAttribute('opacity', (arrowP * (1 - globalFadeOut)).toFixed(3));
+
+          // Branch label pill ("Yes" / "No")
+          if (conn.pill) {
+            const pillP = easeOutBackSubtle(norm(t, conn.drawStart + 0.2, conn.drawStart + 0.55));
+            conn.pill.setAttribute('opacity', ( clamp(pillP, 0, 1) * (1 - globalFadeOut) ).toFixed(3));
+          }
+
+          // Active yellow signal illumination along primary and loop connections
+          if (conn.id === 'AB' || conn.id === 'BC' || conn.id === 'CD') {
+            // Primary flow illuminates and stays subtly active through final resting state
+            const actP = easeInOutCubic(norm(t, conn.activeStart, conn.activeEnd));
+            const actOffset = conn.len * (1 - actP);
+            conn.active.style.strokeDashoffset = actOffset.toFixed(2);
+            conn.active.style.opacity = (actP * (1 - globalFadeOut)).toFixed(3);
+            if (actP > 0.8) {
+              conn.arrow.setAttribute('fill', '#F5C542');
+              conn.arrow.setAttribute('stroke', '#111111');
+              conn.arrow.setAttribute('stroke-width', '0.6');
+            } else {
+              conn.arrow.setAttribute('fill', '#111111');
+              conn.arrow.setAttribute('stroke', 'none');
+            }
+          } else {
+            // Secondary / Retry loop briefly pulses yellow as it completes, then settles to charcoal
+            const pulseIn = easeInOutCubic(norm(t, conn.activeStart, conn.activeEnd));
+            const pulseOut = easeInOutCubic(norm(t, conn.activeEnd + 0.05, conn.activeEnd + 0.45));
+            const actOffset = conn.len * (1 - pulseIn);
+            conn.active.style.strokeDashoffset = actOffset.toFixed(2);
+            conn.active.style.opacity = (pulseIn * (1 - pulseOut) * (1 - globalFadeOut)).toFixed(3);
+            conn.arrow.setAttribute('fill', '#111111');
+          }
+        });
+      }
+
+      // Start deterministic 9-second animation loop (or static assembled diagram if reduced motion)
+      if (prefersReducedMotion) {
+        renderAtTime(8.25);
+      } else {
+        const startOrigin = performance.now();
+        function tick(now) {
+          const elapsed = ((now - startOrigin) / 1000) % CYCLE_DURATION;
+          renderAtTime(elapsed);
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      }
+    })();
+  </script>
+</body>
+</html>

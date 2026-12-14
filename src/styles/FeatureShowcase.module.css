@@ -1,0 +1,221 @@
+/* ─────────────────────────────────────────────
+   FEATURE SHOWCASE MODULE — render-flow
+   Alternating 4-row live HTML preview showcase
+   ───────────────────────────────────────────── */
+
+.section {
+  width: 100%;
+  max-width: 1080px;
+  margin: 56px auto 0;
+  box-sizing: border-box;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 52px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+  gap: clamp(28px, 4.5vw, 56px);
+  align-items: center;
+}
+
+.row + .row {
+  padding-top: 52px;
+  border-top: 1px solid rgba(1, 43, 27, 0.08);
+}
+
+.rowReversed {
+  grid-template-columns: minmax(0, 480px) minmax(0, 1fr);
+}
+
+.row .textCol {
+  order: 1;
+}
+
+.row .previewCol {
+  order: 2;
+}
+
+.rowReversed .previewCol {
+  order: 1;
+}
+
+.rowReversed .textCol {
+  order: 2;
+}
+
+/* ── TEXT COLUMN ─────────────────────────────── */
+.textCol {
+  min-width: 0;
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #012b1b;
+  margin-bottom: 10px;
+}
+
+.kickerDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffa100;
+  flex-shrink: 0;
+}
+
+.title {
+  font-family: 'Montserrat', sans-serif;
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 800;
+  color: #012b1b;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  margin: 0 0 10px;
+}
+
+.intro {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-size: clamp(18px, 1.5vw, 20.5px);
+  color: #475650;
+  line-height: 1.45;
+  margin: 0 0 16px;
+}
+
+.bullets {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+}
+
+.bulletItem {
+  position: relative;
+  padding-left: 18px;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #3f4e48;
+  line-height: 1.55;
+}
+
+.bulletItem::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffa100;
+}
+
+/* ── LIVE PREVIEW COLUMN ─────────────────────── */
+.previewCol {
+  width: 100%;
+  max-width: 480px;
+  justify-self: center;
+  min-width: 0;
+}
+
+.previewSurface {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 1px solid rgba(1, 43, 27, 0.08);
+  box-shadow:
+    0 10px 24px -4px rgba(1, 43, 27, 0.06),
+    0 3px 6px -2px rgba(1, 43, 27, 0.03);
+  overflow: hidden;
+}
+
+.previewIframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: #ffffff;
+  pointer-events: none;
+}
+
+/* ── RESPONSIVE BREAKPOINTS ──────────────────── */
+@media (max-width: 900px) and (min-width: 769px) {
+  .row,
+  .rowReversed {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .section {
+    margin-top: 40px;
+  }
+
+  .rows {
+    gap: 40px;
+  }
+
+  .row + .row {
+    padding-top: 40px;
+  }
+
+  .row,
+  .rowReversed {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .row .previewCol,
+  .rowReversed .previewCol {
+    order: 1;
+  }
+
+  .row .textCol,
+  .rowReversed .textCol {
+    order: 2;
+  }
+}
+
+@media (max-width: 520px) {
+  .section {
+    margin-top: 32px;
+  }
+
+  .rows {
+    gap: 32px;
+  }
+
+  .row + .row {
+    padding-top: 32px;
+  }
+
+  .previewSurface {
+    border-radius: 16px;
+  }
+
+  .title {
+    font-size: 21px;
+  }
+
+  .intro {
+    font-size: 18px;
+  }
+
+  .bulletItem {
+    font-size: 13px;
+  }
+}

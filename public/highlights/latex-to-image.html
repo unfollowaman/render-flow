@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LaTeX to Image — Integral &amp; Graph Visualization</title>
+  <style>
+    :root {
+      --white: #FFFFFF;
+      --warm-white: #F8F8F6;
+      --light-grey: #E8E8E5;
+      --mid-grey: #A3A3A3;
+      --charcoal: #292929;
+      --black: #111111;
+      --yellow: #F5C542;
+      --yellow-fill: rgba(245, 197, 66, 0.25);
+      --yellow-soft: rgba(245, 197, 66, 0.16);
+      --yellow-border: rgba(245, 197, 66, 0.55);
+
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      --font-math: "STIX Two Math", "Cambria Math", "Latin Modern Math", "Times New Roman", Georgia, serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--white);
+      color: var(--black);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+    }
+
+    /* Reference 480x320 responsive container */
+    .stage-wrapper {
+      width: 100%;
+      max-width: 480px;
+      aspect-ratio: 480 / 320;
+      position: relative;
+      background-color: var(--white);
+      overflow: hidden;
+    }
+
+    .stage-scaler {
+      width: 480px;
+      height: 320px;
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: top left;
+      background-color: var(--white);
+    }
+
+    /* Subtle mathematical canvas card */
+    .math-canvas {
+      position: absolute;
+      inset: 14px 18px;
+      background-color: var(--white);
+      border: 1px solid var(--light-grey);
+      border-radius: 12px;
+      box-shadow:
+        0 12px 32px rgba(17, 17, 17, 0.035),
+        0 2px 6px rgba(17, 17, 17, 0.02);
+      opacity: 0;
+      transform: scale(0.94);
+      will-change: transform, opacity;
+      overflow: hidden;
+    }
+
+    /* Subtle morph frame connecting code window to canvas */
+    .morph-frame {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 304px;
+      height: 196px;
+      transform: translate(-50%, -50%);
+      border-radius: 10px;
+      border: 1px solid var(--yellow);
+      background: rgba(245, 197, 66, 0.04);
+      pointer-events: none;
+      opacity: 0;
+      will-change: transform, opacity, width, height;
+    }
+
+    /* Stage 1: Compact Floating LaTeX Code Editor Window */
+    .code-window {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 304px;
+      background-color: var(--white);
+      border: 1px solid var(--light-grey);
+      border-radius: 10px;
+      box-shadow:
+        0 18px 40px rgba(17, 17, 17, 0.07),
+        0 3px 10px rgba(17, 17, 17, 0.04),
+        0 0 0 1px rgba(17, 17, 17, 0.015);
+      transform: translate(-50%, -50%);
+      z-index: 10;
+      overflow: hidden;
+      will-change: transform, opacity;
+    }
+
+    .window-header {
+      height: 26px;
+      background-color: var(--warm-white);
+      border-bottom: 1px solid var(--light-grey);
+      display: flex;
+      align-items: center;
+      padding: 0 11px;
+      gap: 6px;
+    }
+
+    .traffic-dot {
+      width: 7.5px;
+      height: 7.5px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .traffic-dot.close {
+      background-color: #D8766F;
+      border: 0.5px solid rgba(17, 17, 17, 0.12);
+    }
+
+    .traffic-dot.minimize {
+      background-color: #E2B95B;
+      border: 0.5px solid rgba(17, 17, 17, 0.12);
+    }
+
+    .traffic-dot.maximize {
+      background-color: #79AD80;
+      border: 0.5px solid rgba(17, 17, 17, 0.12);
+    }
+
+    .code-body {
+      padding: 11px 14px 13px 12px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.62;
+      color: var(--black);
+      background-color: var(--white);
+    }
+
+    .code-line {
+      display: flex;
+      align-items: baseline;
+      white-space: pre;
+    }
+
+    .line-num {
+      width: 18px;
+      color: var(--mid-grey);
+      font-size: 9.5px;
+      text-align: right;
+      margin-right: 11px;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    .line-content {
+      position: relative;
+      display: inline-flex;
+      align-items: baseline;
+      overflow: hidden;
+    }
+
+    .cmd {
+      color: var(--black);
+      font-weight: 600;
+    }
+
+    .opt {
+      color: var(--charcoal);
+    }
+
+    .math-hl {
+      background-color: transparent;
+      border-radius: 3px;
+      padding: 0 2px;
+      margin: 0 -1px;
+      transition: background-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .math-hl.active {
+      background-color: var(--yellow-soft);
+      box-shadow: inset 0 0 0 1px var(--yellow-border);
+      color: var(--black);
+      font-weight: 600;
+    }
+
+    .math-hl.pulse {
+      background-color: rgba(245, 197, 66, 0.38);
+      box-shadow: inset 0 0 0 1px var(--yellow);
+    }
+
+    .typing-cursor {
+      display: inline-block;
+      width: 1.5px;
+      height: 11px;
+      background-color: var(--black);
+      margin-left: 1.5px;
+      vertical-align: -1px;
+      animation: blink 0.55s step-end infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    /* SVG Graph Layer */
+    .graph-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .grid-line {
+      stroke: var(--light-grey);
+      stroke-width: 1;
+      stroke-dasharray: 2 3;
+    }
+
+    .axis-line {
+      stroke: var(--charcoal);
+      stroke-width: 1.35;
+      stroke-linecap: round;
+    }
+
+    .axis-arrow {
+      fill: var(--charcoal);
+    }
+
+    .tick-line {
+      stroke: var(--charcoal);
+      stroke-width: 1.2;
+      stroke-linecap: round;
+    }
+
+    .tick-label {
+      font-family: var(--font-math);
+      font-size: 11.5px;
+      fill: var(--charcoal);
+      text-anchor: middle;
+    }
+
+    .tick-label-y {
+      text-anchor: end;
+      dominant-baseline: middle;
+    }
+
+    .axis-var {
+      font-family: var(--font-math);
+      font-style: italic;
+      font-size: 13px;
+      fill: var(--black);
+    }
+
+    .function-curve {
+      fill: none;
+      stroke: var(--black);
+      stroke-width: 2.35;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .curve-label {
+      font-family: var(--font-math);
+      font-size: 12.5px;
+      fill: var(--black);
+    }
+
+    .boundary-line {
+      stroke: var(--charcoal);
+      stroke-width: 1.15;
+      stroke-dasharray: 3 2.5;
+    }
+
+    .sweep-edge {
+      stroke: var(--yellow);
+      stroke-width: 1.5;
+    }
+
+    /* Stage 5: Final Mathematical Result Typography */
+    .equation-panel {
+      position: absolute;
+      top: 38px;
+      left: 146px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-math);
+      color: var(--black);
+      opacity: 0;
+      transform: translateY(5px);
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    .integral-group {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      height: 44px;
+      margin-right: 2px;
+    }
+
+    .int-symbol {
+      font-size: 31px;
+      line-height: 1;
+      font-weight: 400;
+      color: var(--black);
+      font-family: var(--font-math);
+    }
+
+    .int-limits {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 36px;
+      margin-left: 1px;
+      font-size: 10.5px;
+      line-height: 1;
+      color: var(--charcoal);
+    }
+
+    .int-sup {
+      transform: translateY(-1px);
+    }
+
+    .int-sub {
+      transform: translateY(2px);
+      margin-left: -2px;
+    }
+
+    .integrand {
+      font-size: 18px;
+      letter-spacing: 0.01em;
+      display: inline-flex;
+      align-items: baseline;
+    }
+
+    .math-italic {
+      font-style: italic;
+    }
+
+    .math-sup {
+      font-size: 11.5px;
+      transform: translateY(-6px);
+      margin-left: 1px;
+      margin-right: 4px;
+    }
+
+    .math-dx {
+      font-size: 16.5px;
+      margin-left: 2px;
+    }
+
+    .equals-sign {
+      font-size: 17px;
+      margin: 0 3px;
+      color: var(--charcoal);
+    }
+
+    .result-fraction {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background-color: var(--yellow-soft);
+      border: 1px solid var(--yellow-border);
+      font-size: 14.5px;
+      font-weight: 600;
+      line-height: 1.05;
+      color: var(--black);
+    }
+
+    .frac-num {
+      padding-bottom: 2px;
+    }
+
+    .frac-bar {
+      width: 13px;
+      height: 1.25px;
+      background-color: var(--black);
+    }
+
+    .frac-den {
+      padding-top: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .typing-cursor {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-wrapper" id="stageWrapper">
+    <div class="stage-scaler" id="stageScaler">
+
+      <!-- Transition Frame connecting Stage 1 Code Window to Stage 2 Canvas -->
+      <div class="morph-frame" id="morphFrame"></div>
+
+      <!-- Stage 2–5: Mathematical Coordinate Canvas -->
+      <div class="math-canvas" id="mathCanvas">
+        <svg class="graph-svg" viewBox="0 0 444 292" aria-label="Graph of f(x) = x squared and its definite integral from 0 to 2 equals 8/3">
+          <defs>
+            <!-- Dynamic clip path for progressive integral region sweep from x=0 to x=2 -->
+            <clipPath id="integralClip">
+              <rect id="integralClipRect" x="114" y="0" width="0" height="292" />
+            </clipPath>
+          </defs>
+
+          <!-- Faint Publication Grid Lines -->
+          <g id="gridGroup" opacity="0">
+            <!-- Horizontal grid lines for y = 1, 2, 3, 4 -->
+            <line class="grid-line" x1="114" y1="196" x2="354" y2="196" />
+            <line class="grid-line" x1="114" y1="148" x2="354" y2="148" />
+            <line class="grid-line" x1="114" y1="100" x2="354" y2="100" />
+            <line class="grid-line" x1="114" y1="52"  x2="354" y2="52" />
+            <!-- Vertical grid lines for x = 1, 2 -->
+            <line class="grid-line" x1="224" y1="52"  x2="224" y2="244" />
+            <line class="grid-line" x1="334" y1="52"  x2="334" y2="244" />
+          </g>
+
+          <!-- Stage 4: Yellow Shaded Integral Region under y = x^2 from x = 0 to x = 2 -->
+          <g clip-path="url(#integralClip)">
+            <path id="integralAreaPath" fill="var(--yellow-fill)" d="" />
+          </g>
+
+          <!-- Dynamic sweeping vertical boundary marker during Stage 4 -->
+          <line id="sweepEdgeLine" class="sweep-edge" x1="114" y1="244" x2="114" y2="244" opacity="0" />
+
+          <!-- Subtle dashed vertical upper-limit boundary at x = 2 -->
+          <line id="upperBoundLine" class="boundary-line" x1="334" y1="244" x2="334" y2="52" opacity="0" />
+
+          <!-- Coordinate Axes -->
+          <g id="axesGroup">
+            <!-- X-Axis: from x = -0.15 (97.5) to x = 2.32 (369) at y = 0 (244) -->
+            <line id="xAxisLine" class="axis-line" x1="96" y1="244" x2="372" y2="244" />
+            <polygon id="xAxisArrow" class="axis-arrow" points="376,244 369,240.5 369,247.5" opacity="0" />
+            <text id="xAxisLabel" class="axis-var" x="384" y="248" opacity="0">x</text>
+
+            <!-- Y-Axis: from y = -0.25 (256) to y = 4.5 (28) at x = 0 (114) -->
+            <line id="yAxisLine" class="axis-line" x1="114" y1="258" x2="114" y2="28" />
+            <polygon id="yAxisArrow" class="axis-arrow" points="114,23 110.5,30 117.5,30" opacity="0" />
+            <text id="yAxisLabel" class="axis-var" x="114" y="16" text-anchor="middle" opacity="0">y</text>
+          </g>
+
+          <!-- Ticks and Numerical Reference Values (X: 0, 1, 2 | Y: 0, 1, 2, 3, 4) -->
+          <g id="ticksGroup" opacity="0">
+            <!-- Origin point & 0 label -->
+            <circle cx="114" cy="244" r="2.2" fill="var(--black)" />
+            <text class="tick-label" x="103" y="258">0</text>
+
+            <!-- X = 1 (x = 224) -->
+            <line class="tick-line" x1="224" y1="241" x2="224" y2="247" />
+            <text class="tick-label" x="224" y="261">1</text>
+
+            <!-- X = 2 (x = 334) -->
+            <circle id="limitHighlight0" cx="114" cy="244" r="4.5" fill="none" stroke="var(--yellow)" stroke-width="1.4" opacity="0" />
+            <circle id="limitHighlight2" cx="334" cy="244" r="4.5" fill="none" stroke="var(--yellow)" stroke-width="1.4" opacity="0" />
+            <line class="tick-line" x1="334" y1="241" x2="334" y2="247" />
+            <text id="tickLabelX2" class="tick-label" x="334" y="261">2</text>
+
+            <!-- Y = 1 (y = 196) -->
+            <line class="tick-line" x1="111" y1="196" x2="117" y2="196" />
+            <text class="tick-label tick-label-y" x="105" y="196.5">1</text>
+
+            <!-- Y = 2 (y = 148) -->
+            <line class="tick-line" x1="111" y1="148" x2="117" y2="148" />
+            <text class="tick-label tick-label-y" x="105" y="148.5">2</text>
+
+            <!-- Y = 3 (y = 100) -->
+            <line class="tick-line" x1="111" y1="100" x2="117" y2="100" />
+            <text class="tick-label tick-label-y" x="105" y="100.5">3</text>
+
+            <!-- Y = 4 (y = 52) -->
+            <line class="tick-line" x1="111" y1="52" x2="117" y2="52" />
+            <text class="tick-label tick-label-y" x="105" y="52.5">4</text>
+          </g>
+
+          <!-- Stage 3: Programmatically Derived Quadratic Curve y = x^2 -->
+          <path id="parabolaPath" class="function-curve" d="" />
+
+          <!-- Subtle point markers at (1, 1) and (2, 4) -->
+          <circle id="pointOneOne" cx="224" cy="196" r="2.4" fill="var(--black)" opacity="0" />
+          <g id="pointTwoFour" opacity="0">
+            <circle cx="334" cy="52" r="5" fill="var(--yellow)" opacity="0.35" />
+            <circle cx="334" cy="52" r="2.8" fill="var(--black)" />
+          </g>
+
+          <!-- Function label f(x) = x^2 near (2, 4) -->
+          <g id="funcLabelGroup" opacity="0">
+            <text class="curve-label" x="346" y="56">
+              <tspan font-style="italic">f</tspan>(<tspan font-style="italic">x</tspan>) = <tspan font-style="italic">x</tspan><tspan font-size="9" dy="-5">2</tspan>
+            </text>
+          </g>
+
+          <!-- Active plotting endpoint marker (yellow) -->
+          <g id="curveTracer" opacity="0" transform="translate(114, 244)">
+            <circle r="5.5" fill="var(--yellow)" opacity="0.38" />
+            <circle r="2.6" fill="var(--yellow)" stroke="var(--black)" stroke-width="1.1" />
+          </g>
+        </svg>
+
+        <!-- Stage 5: Final Integral Result Typography -->
+        <div class="equation-panel" id="equationPanel">
+          <div class="integral-group">
+            <span class="int-symbol">&int;</span>
+            <div class="int-limits">
+              <span class="int-sup">2</span>
+              <span class="int-sub">0</span>
+            </div>
+          </div>
+          <div class="integrand">
+            <span class="math-italic">x</span><span class="math-sup">2</span>
+            <span class="math-dx"><span class="math-italic">d</span><span class="math-italic">x</span></span>
+          </div>
+          <span class="equals-sign">=</span>
+          <div class="result-fraction">
+            <span class="frac-num">8</span>
+            <span class="frac-bar"></span>
+            <span class="frac-den">3</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stage 1: Floating LaTeX Source Code Window -->
+      <div class="code-window" id="codeWindow">
+        <div class="window-header">
+          <span class="traffic-dot close"></span>
+          <span class="traffic-dot minimize"></span>
+          <span class="traffic-dot maximize"></span>
+        </div>
+        <div class="code-body">
+          <div class="code-line">
+            <span class="line-num">1</span>
+            <span class="line-content" id="codeLine0"><span class="cmd">\begin</span><span class="opt">{axis}[axis lines=middle,</span></span>
+          </div>
+          <div class="code-line">
+            <span class="line-num">2</span>
+            <span class="line-content" id="codeLine1"><span class="opt">  xmin=0, xmax=2, ymin=0, ymax=4]</span></span>
+          </div>
+          <div class="code-line">
+            <span class="line-num">3</span>
+            <span class="line-content" id="codeLine2"><span class="cmd">  \addplot</span><span class="opt">[name path=f, </span><span class="math-hl active" id="hlDomain">domain=0:2</span><span class="opt">] </span><span class="math-hl active" id="hlFunc">{x^2}</span><span class="opt">;</span></span>
+          </div>
+          <div class="code-line">
+            <span class="line-num">4</span>
+            <span class="line-content" id="codeLine3"><span class="cmd">  \path</span><span class="opt">[name path=base] (0,0) -- (2,0);</span></span>
+          </div>
+          <div class="code-line">
+            <span class="line-num">5</span>
+            <span class="line-content" id="codeLine4"><span class="cmd">  \addplot</span><span class="opt">[</span><span class="math-hl active" id="hlFill">fill=yellow!30</span><span class="opt">]</span></span>
+          </div>
+          <div class="code-line">
+            <span class="line-num">6</span>
+            <span class="line-content" id="codeLine5"><span class="opt">    fill between[of=f and base]; </span><span class="cmd">\end</span><span class="opt">{axis}</span></span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Responsive scaling for the 480x320 reference stage
+      const wrapper = document.getElementById('stageWrapper');
+      const scaler = document.getElementById('stageScaler');
+
+      function updateScale() {
+        const rect = wrapper.getBoundingClientRect();
+        const scale = rect.width / 480;
+        scaler.style.transform = `scale(${scale})`;
+      }
+
+      window.addEventListener('resize', updateScale);
+      updateScale();
+
+      // Exact Mathematical Coordinate Mapping inside SVG viewBox (444 x 292)
+      // Origin (0, 0) -> (114, 244)
+      // X-scale: 110px per 1 unit  => x = 0 -> 114, x = 1 -> 224, x = 2 -> 334
+      // Y-scale: 48px per 1 unit   => y = 0 -> 244, y = 1 -> 196, y = 2 -> 148, y = 3 -> 100, y = 4 -> 52
+      const ORIGIN_X = 114;
+      const ORIGIN_Y = 244;
+      const SCALE_X = 110;
+      const SCALE_Y = 48;
+
+      function mathToSvg(x, y) {
+        return {
+          x: ORIGIN_X + x * SCALE_X,
+          y: ORIGIN_Y - y * SCALE_Y
+        };
+      }
+
+      // True mathematical function f(x) = x^2
+      function f(x) {
+        return x * x;
+      }
+
+      // Programmatically generate high-precision SVG paths from f(x) = x^2 over [0, 2]
+      const SAMPLES = 80;
+      const curvePoints = [];
+      for (let i = 0; i <= SAMPLES; i++) {
+        const xVal = (2 * i) / SAMPLES;
+        const yVal = f(xVal);
+        curvePoints.push(mathToSvg(xVal, yVal));
+      }
+
+      const parabolaD = curvePoints
+        .map((pt, idx) => `${idx === 0 ? 'M' : 'L'}${pt.x.toFixed(2)},${pt.y.toFixed(2)}`)
+        .join(' ');
+
+      const endPoint = mathToSvg(2, 4);
+      const integralAreaD = `${parabolaD} L${endPoint.x.toFixed(2)},${ORIGIN_Y} L${ORIGIN_X},${ORIGIN_Y} Z`;
+
+      // DOM elements
+      const codeWindow = document.getElementById('codeWindow');
+      const morphFrame = document.getElementById('morphFrame');
+      const mathCanvas = document.getElementById('mathCanvas');
+
+      const codeLines = [
+        document.getElementById('codeLine0'),
+        document.getElementById('codeLine1'),
+        document.getElementById('codeLine2'),
+        document.getElementById('codeLine3'),
+        document.getElementById('codeLine4'),
+        document.getElementById('codeLine5')
+      ];
+
+      const hlDomain = document.getElementById('hlDomain');
+      const hlFunc = document.getElementById('hlFunc');
+      const hlFill = document.getElementById('hlFill');
+
+      const xAxisLine = document.getElementById('xAxisLine');
+      const yAxisLine = document.getElementById('yAxisLine');
+      const xAxisArrow = document.getElementById('xAxisArrow');
+      const yAxisArrow = document.getElementById('yAxisArrow');
+      const xAxisLabel = document.getElementById('xAxisLabel');
+      const yAxisLabel = document.getElementById('yAxisLabel');
+      const gridGroup = document.getElementById('gridGroup');
+      const ticksGroup = document.getElementById('ticksGroup');
+
+      const parabolaPath = document.getElementById('parabolaPath');
+      const integralAreaPath = document.getElementById('integralAreaPath');
+      const integralClipRect = document.getElementById('integralClipRect');
+      const sweepEdgeLine = document.getElementById('sweepEdgeLine');
+      const upperBoundLine = document.getElementById('upperBoundLine');
+      const limitHighlight0 = document.getElementById('limitHighlight0');
+      const limitHighlight2 = document.getElementById('limitHighlight2');
+
+      const curveTracer = document.getElementById('curveTracer');
+      const pointOneOne = document.getElementById('pointOneOne');
+      const pointTwoFour = document.getElementById('pointTwoFour');
+      const funcLabelGroup = document.getElementById('funcLabelGroup');
+      const equationPanel = document.getElementById('equationPanel');
+
+      // Assign mathematically generated path strings
+      parabolaPath.setAttribute('d', parabolaD);
+      integralAreaPath.setAttribute('d', integralAreaD);
+
+      const parabolaLength = parabolaPath.getTotalLength();
+      parabolaPath.style.strokeDasharray = `${parabolaLength}`;
+      parabolaPath.style.strokeDashoffset = `${parabolaLength}`;
+
+      const X_AXIS_LEN = 276; // 372 - 96
+      const Y_AXIS_LEN = 230; // 258 - 28
+      xAxisLine.style.strokeDasharray = `${X_AXIS_LEN}`;
+      yAxisLine.style.strokeDasharray = `${Y_AXIS_LEN}`;
+
+      // Create typing cursor element
+      const cursorEl = document.createElement('span');
+      cursorEl.className = 'typing-cursor';
+
+      // Easing utilities
+      function clamp01(v) {
+        return Math.max(0, Math.min(1, v));
+      }
+
+      function progress(t, start, end) {
+        return clamp01((t - start) / (end - start));
+      }
+
+      function easeOutCubic(x) {
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(x) {
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeOutQuart(x) {
+        return 1 - Math.pow(1 - x, 4);
+      }
+
+      // Check reduced motion preference
+      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      function renderStaticCompletedState() {
+        codeWindow.style.opacity = '0';
+        codeWindow.style.pointerEvents = 'none';
+        morphFrame.style.opacity = '0';
+
+        mathCanvas.style.opacity = '1';
+        mathCanvas.style.transform = 'scale(1)';
+
+        xAxisLine.style.strokeDashoffset = '0';
+        yAxisLine.style.strokeDashoffset = '0';
+        xAxisArrow.style.opacity = '1';
+        yAxisArrow.style.opacity = '1';
+        xAxisLabel.style.opacity = '1';
+        yAxisLabel.style.opacity = '1';
+        gridGroup.style.opacity = '1';
+        ticksGroup.style.opacity = '1';
+
+        parabolaPath.style.strokeDashoffset = '0';
+        pointOneOne.style.opacity = '1';
+        pointTwoFour.style.opacity = '1';
+        funcLabelGroup.style.opacity = '1';
+        curveTracer.style.opacity = '0';
+
+        integralClipRect.setAttribute('width', `${2 * SCALE_X}`);
+        upperBoundLine.style.opacity = '1';
+        sweepEdgeLine.style.opacity = '0';
+        limitHighlight0.style.opacity = '0.85';
+        limitHighlight2.style.opacity = '0.85';
+
+        equationPanel.style.opacity = '1';
+        equationPanel.style.transform = 'translateY(0px)';
+      }
+
+      if (prefersReducedMotion) {
+        renderStaticCompletedState();
+        return;
+      }
+
+      // Exact 9.0-second (9000ms) continuous animation timeline
+      const CYCLE_DURATION = 9000;
+      const lineTimings = [
+        [0.05, 0.32],
+        [0.32, 0.58],
+        [0.58, 0.94],
+        [0.94, 1.22],
+        [1.22, 1.48],
+        [1.48, 1.74]
+      ];
+
+      let startTime = performance.now();
+
+      function renderFrame(now) {
+        const elapsed = (now - startTime) % CYCLE_DURATION;
+        const t = elapsed / 1000; // Time in seconds: 0.000 -> 9.000
+
+        // Smooth cycle wrap transition during the final 0.18s (8.82s -> 9.0s)
+        const resetBlend = t > 8.82 ? easeInOutCubic(progress(t, 8.82, 9.0)) : 0;
+
+        /* ============================================================
+           STAGE 1: LaTeX Source Code Window (0.0s – 1.8s)
+           STAGE 2A: Code Transitions into Mathematical Canvas (1.8s – 2.6s)
+        ============================================================ */
+        if (t < 2.6) {
+          const exitP = easeInOutCubic(progress(t, 1.92, 2.55));
+          const enterP = easeOutCubic(progress(t, 0.0, 0.22));
+          const winOpacity = enterP * (1 - exitP);
+          const winScale = (0.97 + 0.03 * enterP) * (1 - 0.08 * exitP);
+          const winLift = -10 * exitP;
+
+          codeWindow.style.opacity = winOpacity.toFixed(3);
+          codeWindow.style.transform = `translate(-50%, calc(-50% + ${winLift.toFixed(1)}px)) scale(${winScale.toFixed(3)})`;
+
+          // Progressive line reveal & active cursor placement
+          let activeLineIdx = -1;
+          for (let i = 0; i < codeLines.length; i++) {
+            const [lStart, lEnd] = lineTimings[i];
+            const lp = easeOutCubic(progress(t, lStart, lEnd));
+            codeLines[i].style.opacity = lp > 0 ? '1' : '0';
+            codeLines[i].style.maxWidth = `${(lp * 270).toFixed(1)}px`;
+            if (t >= lStart && t <= lEnd + 0.05) {
+              activeLineIdx = i;
+            }
+          }
+          if (t > 1.74) {
+            activeLineIdx = 5;
+          }
+          if (activeLineIdx >= 0 && codeLines[activeLineIdx]) {
+            if (cursorEl.parentNode !== codeLines[activeLineIdx]) {
+              codeLines[activeLineIdx].appendChild(cursorEl);
+            }
+          }
+
+          // Syntax pulse between 1.75s and 2.3s as code is interpreted
+          const shouldPulse = t >= 1.75 && t <= 2.45;
+          hlDomain.classList.toggle('pulse', shouldPulse);
+          hlFunc.classList.toggle('pulse', shouldPulse);
+          hlFill.classList.toggle('pulse', shouldPulse);
+        } else if (resetBlend > 0) {
+          // Smooth cross-dissolve back into the code editor at end of 9s cycle
+          codeWindow.style.opacity = resetBlend.toFixed(3);
+          const s = 0.96 + 0.04 * resetBlend;
+          codeWindow.style.transform = `translate(-50%, -50%) scale(${s.toFixed(3)})`;
+          for (let i = 0; i < codeLines.length; i++) {
+            codeLines[i].style.opacity = i === 0 ? '1' : '0';
+            codeLines[i].style.maxWidth = i === 0 ? '20px' : '0px';
+          }
+        } else {
+          codeWindow.style.opacity = '0';
+        }
+
+        // Transformation morph ring linking code window (304x196) to math canvas (444x292)
+        if (t >= 1.82 && t <= 2.65) {
+          const mp = easeInOutCubic(progress(t, 1.82, 2.6));
+          const mOpacity = Math.sin(mp * Math.PI) * 0.85;
+          const mW = 304 + (444 - 304) * mp;
+          const mH = 196 + (292 - 196) * mp;
+          morphFrame.style.opacity = mOpacity.toFixed(3);
+          morphFrame.style.width = `${mW.toFixed(1)}px`;
+          morphFrame.style.height = `${mH.toFixed(1)}px`;
+        } else {
+          morphFrame.style.opacity = '0';
+        }
+
+        /* ============================================================
+           STAGE 2B: Mathematical Canvas, Axes, Ticks & Grid (1.8s – 3.5s)
+        ============================================================ */
+        const canvasAppear = easeOutCubic(progress(t, 1.95, 2.6));
+        const canvasOpacity = canvasAppear * (1 - resetBlend);
+        const canvasScale = 0.94 + 0.06 * canvasAppear;
+        mathCanvas.style.opacity = canvasOpacity.toFixed(3);
+        mathCanvas.style.transform = `scale(${canvasScale.toFixed(3)})`;
+
+        // Coordinate axes progressive construction (2.6s – 3.25s)
+        const axesP = easeInOutCubic(progress(t, 2.55, 3.2));
+        xAxisLine.style.strokeDashoffset = `${(X_AXIS_LEN * (1 - axesP)).toFixed(1)}`;
+        yAxisLine.style.strokeDashoffset = `${(Y_AXIS_LEN * (1 - axesP)).toFixed(1)}`;
+
+        const arrowP = easeOutCubic(progress(t, 3.05, 3.35));
+        xAxisArrow.style.opacity = arrowP.toFixed(3);
+        yAxisArrow.style.opacity = arrowP.toFixed(3);
+        xAxisLabel.style.opacity = arrowP.toFixed(3);
+        yAxisLabel.style.opacity = arrowP.toFixed(3);
+
+        // Ticks and faint grid lines emerge (2.9s – 3.5s)
+        const ticksP = easeOutCubic(progress(t, 2.88, 3.48));
+        ticksGroup.style.opacity = ticksP.toFixed(3);
+        gridGroup.style.opacity = (ticksP * 0.9).toFixed(3);
+
+        /* ============================================================
+           STAGE 3: Quadratic Curve y = x^2 Progressively Draws (3.5s – 5.5s)
+        ============================================================ */
+        const curveP = easeInOutCubic(progress(t, 3.5, 5.35));
+        parabolaPath.style.strokeDashoffset = `${(parabolaLength * (1 - curveP)).toFixed(2)}`;
+
+        // Moving yellow tracer along the true parabola y = x^2
+        if (t >= 3.5 && t <= 5.55) {
+          const curX = 2 * curveP;
+          const curY = f(curX);
+          const svgPt = mathToSvg(curX, curY);
+          const tracerFadeIn = easeOutCubic(progress(t, 3.5, 3.68));
+          const tracerFadeOut = 1 - easeInOutCubic(progress(t, 5.32, 5.55));
+          curveTracer.style.opacity = (tracerFadeIn * tracerFadeOut).toFixed(3);
+          curveTracer.setAttribute('transform', `translate(${svgPt.x.toFixed(2)}, ${svgPt.y.toFixed(2)})`);
+        } else {
+          curveTracer.style.opacity = '0';
+        }
+
+        // Reference points (1, 1) and (2, 4) + function label settle in
+        const pt1P = easeOutCubic(progress(t, 4.42, 4.68));
+        pointOneOne.style.opacity = pt1P.toFixed(3);
+
+        const pt2P = easeOutCubic(progress(t, 5.28, 5.52));
+        pointTwoFour.style.opacity = pt2P.toFixed(3);
+        funcLabelGroup.style.opacity = pt2P.toFixed(3);
+
+        /* ============================================================
+           STAGE 4: Integral Region Progressively Fills (5.5s – 7.0s)
+        ============================================================ */
+        const fillP = easeInOutCubic(progress(t, 5.5, 6.92));
+        const fillWidth = 2 * SCALE_X * fillP; // Sweeps from x = 0 (0px) to x = 2 (220px)
+        integralClipRect.setAttribute('width', fillWidth.toFixed(2));
+
+        // Sweeping vertical golden line following the upper integration limit from 0 -> 2
+        if (t >= 5.5 && t <= 7.05) {
+          const sweepX = 2 * fillP;
+          const sweepY = f(sweepX);
+          const topSvg = mathToSvg(sweepX, sweepY);
+          const sweepIn = easeOutCubic(progress(t, 5.5, 5.65));
+          const sweepOut = 1 - easeOutCubic(progress(t, 6.85, 7.05));
+          sweepEdgeLine.setAttribute('x1', topSvg.x.toFixed(2));
+          sweepEdgeLine.setAttribute('y1', `${ORIGIN_Y}`);
+          sweepEdgeLine.setAttribute('x2', topSvg.x.toFixed(2));
+          sweepEdgeLine.setAttribute('y2', topSvg.y.toFixed(2));
+          sweepEdgeLine.style.opacity = (sweepIn * sweepOut).toFixed(3);
+        } else {
+          sweepEdgeLine.style.opacity = '0';
+        }
+
+        // Subtle boundary markers at x = 0 and x = 2
+        const bound0P = easeOutCubic(progress(t, 5.5, 5.85));
+        const bound2P = easeOutCubic(progress(t, 6.8, 7.05));
+        limitHighlight0.style.opacity = (bound0P * 0.85).toFixed(3);
+        limitHighlight2.style.opacity = (bound2P * 0.85).toFixed(3);
+        upperBoundLine.style.opacity = bound2P.toFixed(3);
+
+        /* ============================================================
+           STAGE 5: Final Integral Equation Appears (7.0s – 8.0s)
+           STAGE 6: Resting State (8.0s – 9.0s)
+        ============================================================ */
+        const eqP = easeOutQuart(progress(t, 7.0, 7.75));
+        equationPanel.style.opacity = (eqP * (1 - resetBlend)).toFixed(3);
+        equationPanel.style.transform = `translateY(${((1 - eqP) * 6).toFixed(2)}px)`;
+
+        requestAnimationFrame(renderFrame);
+      }
+
+      requestAnimationFrame(renderFrame);
+    })();
+  </script>
+</body>
+</html>
