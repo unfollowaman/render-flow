@@ -678,8 +678,14 @@
     }
 
     /* ==========================================================================
-       Reduced Motion Accessibility Support
+       Offscreen / Hidden Tab Pause & Reduced Motion Accessibility Support
        ========================================================================== */
+    html.is-paused *,
+    html.is-paused *::before,
+    html.is-paused *::after {
+      animation-play-state: paused !important;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation: none !important;
@@ -963,6 +969,21 @@
 
       window.addEventListener('resize', updateScale, { passive: true });
       updateScale();
+
+      let inView = true;
+      function syncPausedState() {
+        const paused = !inView || document.hidden;
+        document.documentElement.classList.toggle('is-paused', paused);
+      }
+
+      document.addEventListener('visibilitychange', syncPausedState);
+      window.addEventListener('message', (event) => {
+        if (event.source === window.parent && event.data && event.data.type === 'render-flow:visibility') {
+          inView = Boolean(event.data.visible);
+          syncPausedState();
+        }
+      });
+      syncPausedState();
     })();
   </script>
 </body>

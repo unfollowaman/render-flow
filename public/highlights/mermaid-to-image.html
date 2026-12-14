@@ -884,26 +884,31 @@
         codeWindow.style.opacity = winOpacity.toFixed(3);
         codeWindow.style.transform = `translateY(${winTranslateY.toFixed(2)}px) rotateX(${winRotateX.toFixed(2)}deg) rotateY(${winRotateY.toFixed(2)}deg) scale(${winScale.toFixed(3)})`;
 
-        // Progressive line reveal & cursor placement
+        // Progressive line reveal & cursor placement (only mutate maxWidth when integer char count changes)
         let activeCursorLine = -1;
         lineSchedule.forEach((sched, idx) => {
           const lineEl = lineElements[idx];
-          if (t >= 8.62) {
-            // Prepare clean empty editor during wrap-around
-            lineEl.style.maxWidth = '0ch';
-            lineEl.style.opacity = '0';
-          } else if (t < sched.start) {
-            lineEl.style.maxWidth = '0ch';
-            lineEl.style.opacity = '0';
+          if (t >= 8.62 || t < sched.start) {
+            if (lineEl._lastCh !== 0) {
+              lineEl._lastCh = 0;
+              lineEl.style.maxWidth = '0ch';
+              lineEl.style.opacity = '0';
+            }
           } else if (t >= sched.start && t <= sched.end) {
             const p = easeOutCubic(norm(t, sched.start, sched.end));
             const ch = Math.ceil(p * sched.chars);
-            lineEl.style.maxWidth = `${ch}ch`;
-            lineEl.style.opacity = '1';
+            if (lineEl._lastCh !== ch) {
+              lineEl._lastCh = ch;
+              lineEl.style.maxWidth = `${ch}ch`;
+              lineEl.style.opacity = '1';
+            }
             activeCursorLine = idx;
           } else {
-            lineEl.style.maxWidth = '32ch';
-            lineEl.style.opacity = '1';
+            if (lineEl._lastCh !== 32) {
+              lineEl._lastCh = 32;
+              lineEl.style.maxWidth = '32ch';
+              lineEl.style.opacity = '1';
+            }
             if (idx === lineSchedule.length - 1 && t < 2.25) {
               activeCursorLine = idx;
             }
@@ -1175,17 +1180,46 @@
         });
       }
 
-      // Start deterministic 9-second animation loop (or static assembled diagram if reduced motion)
+      // Start deterministic 9-second animation loop with pause/resume on offscreen or hidden tab
       if (prefersReducedMotion) {
         renderAtTime(8.25);
       } else {
-        const startOrigin = performance.now();
+        const cycleMs = CYCLE_DURATION * 1000;
+        let rafId = null;
+        let accumulatedMs = 0;
+        let lastOrigin = performance.now();
+        let inView = true;
+
         function tick(now) {
-          const elapsed = ((now - startOrigin) / 1000) % CYCLE_DURATION;
-          renderAtTime(elapsed);
-          requestAnimationFrame(tick);
+          if (!inView || document.hidden) {
+            rafId = null;
+            return;
+          }
+          const elapsedMs = (accumulatedMs + (now - lastOrigin)) % cycleMs;
+          renderAtTime(elapsedMs / 1000);
+          rafId = requestAnimationFrame(tick);
         }
-        requestAnimationFrame(tick);
+
+        function syncLoop() {
+          const shouldRun = inView && !document.hidden;
+          if (shouldRun && rafId === null) {
+            lastOrigin = performance.now();
+            rafId = requestAnimationFrame(tick);
+          } else if (!shouldRun && rafId !== null) {
+            accumulatedMs = (accumulatedMs + (performance.now() - lastOrigin)) % cycleMs;
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+        }
+
+        document.addEventListener('visibilitychange', syncLoop);
+        window.addEventListener('message', (event) => {
+          if (event.source === window.parent && event.data && event.data.type === 'render-flow:visibility') {
+            inView = Boolean(event.data.visible);
+            syncLoop();
+          }
+        });
+        syncLoop();
       }
     })();
   </script>

@@ -9,7 +9,7 @@ export function Header({ activePage = "home" }) {
       </a>
       <div className={styles.headerInner}>
         <a href="index.html" className={styles.logo}>
-          <img src={logoIcon} alt="Logo" className={styles.logoIcon} />
+          <img src={logoIcon} alt="Logo" width="28" height="28" decoding="async" className={styles.logoIcon} />
           <span className={styles.logoText}>render-flow</span>
         </a>
         <nav className={styles.nav}>

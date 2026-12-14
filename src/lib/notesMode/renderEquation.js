@@ -1,5 +1,4 @@
 import DOMPurify from 'dompurify';
-import 'katex/dist/katex.min.css';
 
 // Performance Optimization: Cache rendered & sanitized KaTeX HTML by equation string and display mode.
 // KaTeX AST parsing + DOMPurify HTML sanitization is CPU-intensive (~1-3ms per formula).
@@ -10,14 +9,17 @@ let katexInstance = null;
 let katexPromise = null;
 
 /**
- * Dynamically loads the KaTeX module on demand.
+ * Dynamically loads the KaTeX module and stylesheet on demand.
  *
  * @returns {Promise<Object>} Resolves to the KaTeX module.
  */
 export function loadKatex() {
   if (katexInstance) return Promise.resolve(katexInstance);
   if (!katexPromise) {
-    katexPromise = import('katex').then((m) => {
+    katexPromise = Promise.all([
+      import('katex'),
+      import('katex/dist/katex.min.css'),
+    ]).then(([m]) => {
       katexInstance = m.default || m;
       return katexInstance;
     });
