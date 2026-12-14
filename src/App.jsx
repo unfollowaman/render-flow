@@ -1,9 +1,14 @@
 import { useRef, useEffect, useState, Suspense, lazy } from "react";
 import styles from "./styles/Home.module.css";
 
-import { Header, Hero, Footer, FeatureCards, FeatureShowcase, suppressInputCardReveal } from "./components";
+import { Header } from "./components/Header";
+import { Hero } from "./components/Hero";
+import { Footer } from "./components/Footer";
+import { FeatureCards } from "./components/FeatureCards";
+import { FeatureShowcase } from "./components/FeatureShowcase";
+import { suppressInputCardReveal } from "./components/InputCard";
+import HtmlConverter from "./components/HtmlConverter";
 
-const HtmlConverter = lazy(() => import("./components/HtmlConverter"));
 const MermaidConverter = lazy(() => import("./components/MermaidConverter"));
 const LatexConverter = lazy(() => import("./components/LatexConverter"));
 const NotesConverter = lazy(() => import("./components/NotesConverter"));

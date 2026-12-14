@@ -9,26 +9,33 @@ import {
   placeholder as cmPlaceholder
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { syntaxHighlighting, defaultHighlightStyle, LanguageDescription } from "@codemirror/language";
-import { html } from "@codemirror/lang-html";
-import { json } from "@codemirror/lang-json";
-import { markdown } from "@codemirror/lang-markdown";
+import { syntaxHighlighting, defaultHighlightStyle } from "@codemirror/language";
 import styles from "../styles/Home.module.css";
 
 const languageCompartment = new Compartment();
 const placeholderCompartment = new Compartment();
+const ariaLabelCompartment = new Compartment();
 
-const getLanguageExtension = (mode) => {
-  switch (mode) {
-    case "html":
-      return html();
-    case "notes":
-      return json();
-    case "mermaid":
-    case "latex":
-    default:
-      return markdown();
+const languageCache = new Map();
+
+const loadLanguageExtension = async (mode) => {
+  const key = mode === "html" ? "html" : mode === "notes" ? "notes" : "markdown";
+  if (languageCache.has(key)) {
+    return languageCache.get(key);
   }
+  let ext;
+  if (key === "html") {
+    const mod = await import("@codemirror/lang-html");
+    ext = mod.html();
+  } else if (key === "notes") {
+    const mod = await import("@codemirror/lang-json");
+    ext = mod.json();
+  } else {
+    const mod = await import("@codemirror/lang-markdown");
+    ext = mod.markdown();
+  }
+  languageCache.set(key, ext);
+  return ext;
 };
 
 const MODE_LABELS = {
@@ -179,8 +186,11 @@ export const CodeEditor = forwardRef(function CodeEditor(
         highlightActiveLine(),
         history(),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-        languageCompartment.of(getLanguageExtension(mode)),
+        languageCompartment.of([]),
         placeholderCompartment.of(cmPlaceholder(placeholder)),
+        ariaLabelCompartment.of(
+          EditorView.contentAttributes.of({ "aria-label": `${ariaLabel} editor` })
+        ),
         submitKeymap,
         updateListener,
         renderFlowTheme,
@@ -202,14 +212,31 @@ export const CodeEditor = forwardRef(function CodeEditor(
     };
   }, []); // Run once on mount
 
-  // Dynamic language updates
+  // Dynamic language updates (lazy-loaded per active converter mode)
+  useEffect(() => {
+    let active = true;
+    loadLanguageExtension(mode).then((ext) => {
+      if (active && viewRef.current) {
+        viewRef.current.dispatch({
+          effects: languageCompartment.reconfigure(ext)
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [mode]);
+
+  // Dynamic aria-label updates on contenteditable editor surface
   useEffect(() => {
     if (viewRef.current) {
       viewRef.current.dispatch({
-        effects: languageCompartment.reconfigure(getLanguageExtension(mode))
+        effects: ariaLabelCompartment.reconfigure(
+          EditorView.contentAttributes.of({ "aria-label": `${ariaLabel} editor` })
+        )
       });
     }
-  }, [mode]);
+  }, [ariaLabel]);
 
   // Dynamic placeholder updates
   useEffect(() => {
